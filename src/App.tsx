@@ -11,6 +11,7 @@ import { OngletVisualisation } from './ui/OngletVisualisation';
 import { MiseAJour, useVersion } from './ui/MiseAJour';
 import { avertir, chargerAuto, choisirFichier, confirmer, enregistrerFichier, nomFichier, sauverAuto, avecClub, sauverClub, archiver, avecId } from './ui/stockage';
 import { Historique } from './ui/Historique';
+import { ExportPdf } from './ui/ExportPdf';
 
 const ONGLETS = [
   ['tournoi', '1. Tournoi'],
@@ -88,6 +89,7 @@ export default function App() {
   // historique des tournois (enregistré une seconde après la dernière modification)
   useEffect(() => { const id = setTimeout(() => archiver(t), 1000); return () => clearTimeout(id); }, [t]);
   const [histo, setHisto] = useState(false);
+  const [exportPdf, setExportPdf] = useState(false);
   // terrains, structure et visuel deviennent les réglages par défaut des prochains tournois
   useEffect(() => sauverClub(t), [t.terrains, t.lieu, t.affichage]);
 
@@ -125,6 +127,7 @@ export default function App() {
           <button className="secondaire" onClick={() => setHisto(true)}>Historique</button>
           <button className="secondaire" onClick={ouvrir}>Ouvrir…</button>
           <button className="secondaire" onClick={enregistrer}>Enregistrer…</button>
+          <button className="secondaire" onClick={() => setExportPdf(true)} title="PDF imprimable à remplir à la main">Export PDF…</button>
           <button className="secondaire" onClick={() => window.print()}>Imprimer</button>
           {version && <button className="lien version" title="Vérifier les mises à jour" onClick={() => setVerifMaj((n) => n + 1)}>v{version}</button>}
         </div>
@@ -136,6 +139,7 @@ export default function App() {
       </nav>
       <MiseAJour verifManuelle={verifMaj} />
       {histo && <Historique courantId={t.id} onFermer={() => setHisto(false)} onOuvrir={(x) => { setT(propagerSorties(x)); setHisto(false); setOnglet('tournoi'); }} />}
+      {exportPdf && <ExportPdf t={t} onFermer={() => setExportPdf(false)} />}
       <main>
         {onglet === 'tournoi' && <OngletTournoi t={t} maj={maj} />}
         {onglet === 'inscrits' && <OngletInscrits t={t} maj={maj} />}
