@@ -4,7 +4,7 @@ import type { Tournoi } from '../engine/types';
 import { OPTIONS_PDF_DEFAUT, type OptionsPdf } from '../export/options';
 import { avertir, enregistrerBinaire, nomFichier } from './stockage';
 
-const PARTIES: [keyof Omit<OptionsPdf, 'avanceConvocation'>, string, string][] = [
+const PARTIES: [keyof Omit<OptionsPdf, 'avanceConvocation' | 'charte'>, string, string][] = [
   ['infos', 'Informations générales', 'dates, terrains, formule, formats, balles, cases juge-arbitre'],
   ['inscrits', 'Paires inscrites', 'ordre officiel, classements, poids, statut, case « présente »'],
   ['poules', 'Poules', 'grille de résultats et liste des matchs de chaque poule'],
@@ -44,6 +44,10 @@ export function ExportPdf({ t, onFermer }: { t: Tournoi; onFermer: () => void })
             <span><b>{nom}</b> <span className="muted">— {aide}</span></span>
           </label>
         ))}
+        <label className="case" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={o.charte} onChange={(e) => setO({ ...o, charte: e.target.checked })} />
+          <span><b>Charte graphique BØ</b> <span className="muted">— titres et en-têtes aux couleurs du club, logo de l'onglet Visualisation (décocher pour une impression tout en noir)</span></span>
+        </label>
         {o.convocations && (
           <label>Convocation (minutes avant le match)
             <input type="number" min={0} step={5} value={o.avanceConvocation} onChange={(e) => setO({ ...o, avanceConvocation: Math.max(0, +e.target.value) })} style={{ width: 90 }} />
@@ -51,7 +55,7 @@ export function ExportPdf({ t, onFermer }: { t: Tournoi; onFermer: () => void })
         )}
         <div className="actions">
           <button className="secondaire" onClick={onFermer}>Annuler</button>
-          <button disabled={encours || !Object.entries(o).some(([k, v]) => k !== 'avanceConvocation' && v)} onClick={creer}>{encours ? 'Création…' : 'Créer le PDF'}</button>
+          <button disabled={encours || !Object.entries(o).some(([k, v]) => k !== 'avanceConvocation' && k !== 'charte' && v)} onClick={creer}>{encours ? 'Création…' : 'Créer le PDF'}</button>
         </div>
       </div>
     </div>

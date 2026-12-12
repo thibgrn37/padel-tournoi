@@ -9,12 +9,14 @@ export interface OptionsPdf {
   feuilles: boolean;
   classement: boolean;
   tirages: boolean;
+  /** Couleurs et typographie de la charte BØ (titres, en-têtes de tableaux, logo). */
+  charte: boolean;
   /** Convocation : minutes avant le match. */
   avanceConvocation: number;
 }
 
 export const OPTIONS_PDF_DEFAUT: OptionsPdf = {
   infos: true, inscrits: true, poules: true, tableaux: true, planning: true, convocations: true,
-  feuilles: true, classement: true, tirages: false, avanceConvocation: 30,
+  feuilles: true, classement: true, tirages: false, charte: true, avanceConvocation: 30,
 };
 

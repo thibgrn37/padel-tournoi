@@ -3,15 +3,29 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { arbres, type Arbre as ArbreT } from '../engine/arbres';
 import { classementPoule } from '../engine/poules';
 import { classementFinal, estExempt, nomPaireId, resoudre } from '../engine/tournoi';
-import type { Affichage, Poule, Tournoi } from '../engine/types';
+import type { Affichage, CouleursAffichage, Poule, Tournoi } from '../engine/types';
 import { Arbre } from './Arbre';
 import { heure, dateCourte } from './commun';
+
+/** Couleurs officielles de la charte BØ Sports Social Club. */
+export const BO = { beige: '#f0e6c2', vert: '#00291b', kaki: '#636e4e', orange: '#8e402e', bordeaux: '#390114' } as const;
+
+/** Thèmes d'affichage tirés de la charte (contrastes vérifiés : texte ≥ 4,5:1, objets ≥ 3:1 ou liseré beige). */
+export const CHARTE: Record<'vert' | 'beige' | 'bordeaux', CouleursAffichage> = {
+  // Fond vert foncé, texte beige ; matchs en cases bordeaux avec liseré beige (objet foncé sur fond foncé).
+  vert: { fond: BO.vert, texte: BO.beige, accent: BO.beige, carte: BO.bordeaux, gagnant: BO.beige, traits: BO.beige },
+  // Fond beige façon « programme des tournois » : texte bordeaux, titres kaki, vainqueurs vert foncé.
+  beige: { fond: BO.beige, texte: BO.bordeaux, accent: BO.kaki, carte: BO.beige, gagnant: BO.vert, traits: BO.bordeaux },
+  // Fond bordeaux (ambiance club-house), cases vert foncé avec liseré beige.
+  bordeaux: { fond: BO.bordeaux, texte: BO.beige, accent: BO.beige, carte: BO.vert, gagnant: BO.beige, traits: BO.beige },
+};
 
 export const AFFICHAGE_DEFAUT: Affichage = {
   titre: '',
   sousTitre: '',
-  couleurs: { fond: '#0d1b2a', texte: '#f1f5f9', accent: '#ffd23f', carte: '#1b2d45', gagnant: '#5ee0a0', traits: '#3d5a80' },
+  couleurs: CHARTE.vert,
   rotationSecondes: 15,
+  decor: true,
   pages: { programme: true, poules: true, tableaux: true, classement: true },
 };
 
@@ -145,6 +159,32 @@ function ContenuPage({ t, p }: { t: Tournoi; p: Page }) {
   );
 }
 
+const luminance = (hex: string) => {
+  const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+
+/** Grandes courbes fines, un ton à côté du fond (motif officiel de la charte). */
+function Courbes({ fond, texte }: { fond: string; texte: string }) {
+  // Fond clair : un ton plus sombre ; fond très foncé : un soupçon de la couleur du texte pour rester visible.
+  const trait = luminance(fond) > 0.3 ? `color-mix(in srgb, ${fond} 88%, black)` : `color-mix(in srgb, ${fond} 90%, ${texte})`;
+  const courbes = [
+    'M -100 820 C 300 520, 700 980, 1100 640 S 1700 300, 2020 560',
+    'M -100 880 C 320 600, 720 1040, 1120 700 S 1720 380, 2020 640',
+    'M -100 940 C 340 680, 740 1100, 1140 760 S 1740 460, 2020 720',
+    'M -100 120 C 260 380, 620 -40, 1000 260 S 1600 520, 2020 220',
+    'M -100 60 C 240 300, 600 -120, 980 180 S 1580 440, 2020 140',
+    'M 1300 -60 C 1180 300, 1560 520, 1420 1140',
+    'M 1380 -60 C 1260 300, 1640 520, 1500 1140',
+  ];
+  return (
+    <svg className="d-courbes" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" aria-hidden>
+      {courbes.map((d, i) => <path key={i} d={d} fill="none" stroke={trait} strokeWidth={2.2} />)}
+    </svg>
+  );
+}
+
 export function Diffusion({ t, ecran, pageForcee, onFermer }: {
   t: Tournoi; ecran: boolean; pageForcee?: number; onFermer?: () => void;
 }) {
@@ -173,7 +213,9 @@ export function Diffusion({ t, ecran, pageForcee, onFermer }: {
   } as React.CSSProperties;
   const p = pages[idx];
   return (
-    <div className={`diffusion ${ecran ? 'd-ecran' : 'd-apercu'}`} style={style}>
+    <div className={`diffusion ${ecran ? 'd-ecran' : 'd-apercu'}${a.decor ? ' d-decor' : ''}`} style={style}>
+      {a.decor && <Courbes fond={c.fond} texte={c.texte} />}
+      {a.decor && <div className="d-barres" aria-hidden><span /><span /></div>}
       <div className="d-entete">
         {a.logo && <img src={a.logo} alt="" className="d-logo" />}
         <div className="d-titres">

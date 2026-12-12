@@ -175,6 +175,8 @@ export interface Affichage {
   logo?: string;
   couleurs: CouleursAffichage;
   rotationSecondes: number;
+  /** Décor de la charte : courbes ton sur ton en fond + deux barres diagonales dans un coin. */
+  decor?: boolean;
   pages: { programme: boolean; poules: boolean; tableaux: boolean; classement: boolean };
 }
 
