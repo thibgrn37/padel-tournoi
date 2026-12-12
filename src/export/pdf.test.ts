@@ -37,6 +37,7 @@ describe('export PDF', () => {
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-');
     expect(resoudre(t, m.a)).toBeTruthy();
   });
+  it('sans la charte (tout en noir)', () => { writeFileSync('/tmp/pdf/noir.pdf', exporterPdf(tournoi(16, 'POULES_TABLEAU'), { ...OPTIONS_PDF_DEFAUT, charte: false })); });
   it('TMC 24 paires', () => { writeFileSync('/tmp/pdf/tmc.pdf', exporterPdf(tournoi(24, 'TMC'))); });
   it('TMC 40 paires (arbre découpé)', () => { writeFileSync('/tmp/pdf/tmc40.pdf', exporterPdf(tournoi(40, 'TMC'))); });
   it('qualifs + tableau final', () => { writeFileSync('/tmp/pdf/qualif.pdf', exporterPdf(tournoi(20, 'QUALIF_TF', 3, 6))); });

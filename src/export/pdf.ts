@@ -13,11 +13,25 @@ import { estExempt, nomPaireId, paireParId, poids, resoudre, selection } from '.
 import type { FormatCode, Match, Paire, Ref, Resultat, Tableau, Tournoi } from '../engine/types';
 
 import { OPTIONS_PDF_DEFAUT, type OptionsPdf } from './options';
+import serifItalique from './polices/InstrumentSerif-Italic.ttf?inline';
 export { OPTIONS_PDF_DEFAUT, type OptionsPdf };
 
 const MARGE = 12;
 const GRIS = 120;
 const LIGNE_VIDE = '';
+
+type RVB = [number, number, number];
+const rvb = (h: string): RVB => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+/** Couleurs de la charte BØ, ou noir et gris si la charte est désactivée. */
+interface Couleurs { titre: RVB; accroche: RVB; sousTitre: RVB; filet: RVB; enteteFond: RVB; enteteTexte: RVB; libelleFond: RVB }
+const CHARTE: Couleurs = {
+  titre: rvb('#00291b'), accroche: rvb('#636e4e'), sousTitre: rvb('#390114'), filet: rvb('#636e4e'),
+  enteteFond: rvb('#f0e6c2'), enteteTexte: rvb('#00291b'), libelleFond: [248, 243, 225], // beige éclairci
+};
+const NOIR: Couleurs = {
+  titre: [0, 0, 0], accroche: [70, 70, 70], sousTitre: [0, 0, 0], filet: [0, 0, 0],
+  enteteFond: [225, 229, 235], enteteTexte: [0, 0, 0], libelleFond: [242, 244, 247],
+};
 
 // Les polices standard du PDF ne couvrent que le jeu Windows-1252 : on remplace le reste.
 const CP1252 = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
@@ -89,8 +103,20 @@ const equipeOuAttente = (t: Tournoi, m: Match, cote: 'A' | 'B') => equipe(t, m, 
 class Doc {
   d: jsPDF;
   premiere = true;
-  constructor(public t: Tournoi) {
+  c: Couleurs;
+  /** Police des accroches : Instrument Serif italique (charte) ou Helvetica oblique. */
+  serif: [string, string];
+  constructor(public t: Tournoi, public charte = true) {
     this.d = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    this.c = charte ? CHARTE : NOIR;
+    this.serif = ['helvetica', 'oblique'];
+    if (charte) {
+      try {
+        this.d.addFileToVFS('InstrumentSerif-Italic.ttf', serifItalique.slice(serifItalique.indexOf(',') + 1));
+        this.d.addFont('InstrumentSerif-Italic.ttf', 'InstrumentSerif', 'italic');
+        this.serif = ['InstrumentSerif', 'italic'];
+      } catch { /* police indisponible : on garde Helvetica */ }
+    }
     this.d.setFont('helvetica', 'normal');
     this.d.setProperties({ title: txt(t.nom), subject: 'Tournoi de padel', creator: 'Padel Tournoi' });
   }
@@ -104,8 +130,8 @@ class Doc {
     return MARGE + 4;
   }
   titre(s: string, y: number, sous?: string) {
-    this.d.setFont('helvetica', 'bold').setFontSize(15).setTextColor(0);
-    this.d.text(txt(s), MARGE, y + 4);
+    this.d.setFont('helvetica', 'bold').setFontSize(15).setTextColor(...this.c.titre);
+    this.d.text(txt(this.charte ? s.toUpperCase() : s), MARGE, y + 4);
     let yy = y + 7;
     if (sous) {
       this.d.setFont('helvetica', 'normal').setFontSize(9).setTextColor(GRIS);
@@ -113,14 +139,14 @@ class Doc {
       this.d.text(l, MARGE, yy + 3);
       yy += 4 * l.length;
     }
-    this.d.setDrawColor(0).setLineWidth(0.4).line(MARGE, yy + 1, this.L - MARGE, yy + 1);
-    this.d.setTextColor(0);
+    this.d.setDrawColor(...this.c.filet).setLineWidth(0.4).line(MARGE, yy + 1, this.L - MARGE, yy + 1);
+    this.d.setTextColor(0).setDrawColor(0);
     return yy + 6;
   }
   sousTitre(s: string, y: number) {
     if (y > this.H - 30) y = this.page();
-    this.d.setFont('helvetica', 'bold').setFontSize(11).setTextColor(0).text(txt(s), MARGE, y + 3);
-    this.d.setFont('helvetica', 'normal');
+    this.d.setFont('helvetica', 'bold').setFontSize(11).setTextColor(...this.c.sousTitre).text(txt(s), MARGE, y + 3);
+    this.d.setFont('helvetica', 'normal').setTextColor(0);
     return y + 6;
   }
   paragraphe(s: string, y: number, taille = 8.5, couleur = 0) {
@@ -139,7 +165,7 @@ class Doc {
       theme: 'grid',
       margin: { left: MARGE, right: MARGE, bottom: 14 },
       styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.4, lineColor: 150, lineWidth: 0.15, textColor: 0, valign: 'middle' },
-      headStyles: { fillColor: [225, 229, 235], textColor: 0, fontStyle: 'bold' },
+      headStyles: { fillColor: this.c.enteteFond, textColor: this.c.enteteTexte, fontStyle: 'bold' },
       ...opts,
     });
     return ((this.d as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY) + 6;
@@ -175,10 +201,22 @@ function sectionInfos(doc: Doc) {
   const t = doc.t;
   const d = doc.d;
   let y = doc.page();
-  d.setFont('helvetica', 'bold').setFontSize(22).text(txt(t.nom), MARGE, y + 8);
-  d.setFont('helvetica', 'normal').setFontSize(12).setTextColor(70);
-  d.text(txt(`${t.categorie} · ${DISCIPLINES[t.discipline]} · ${PUBLICS[t.public]}${t.lieu ? ` · ${t.lieu}` : ''}`), MARGE, y + 15);
-  d.setTextColor(0);
+  // Ordre de la charte : logo, titre, puis accroche en serif italique.
+  const logo = doc.charte ? t.affichage?.logo : undefined;
+  let decal = 0;
+  if (logo) {
+    try {
+      const p = d.getImageProperties(logo);
+      const h = 18, w = Math.min(70, (p.width / p.height) * h);
+      d.addImage(logo, MARGE, y, w, (w / p.width) * p.height);
+      decal = (w / p.width) * p.height + 4;
+    } catch { /* image illisible : on l'ignore */ }
+  }
+  y += decal;
+  d.setFont('helvetica', 'bold').setFontSize(22).setTextColor(...doc.c.titre).text(txt(doc.charte ? t.nom.toUpperCase() : t.nom), MARGE, y + 8);
+  d.setFont(...doc.serif).setFontSize(doc.charte ? 15 : 12).setTextColor(...doc.c.accroche);
+  d.text(txt(`${t.categorie} · ${DISCIPLINES[t.discipline]} · ${PUBLICS[t.public]}${t.lieu ? ` · ${t.lieu}` : ''}`), MARGE, y + 15.5);
+  d.setFont('helvetica', 'normal').setTextColor(0);
   y += 22;
   const f = t.formule;
   const ordre = t.ordrePaires ?? selection(t).retenues.map((p) => p.id);
@@ -197,7 +235,7 @@ function sectionInfos(doc: Doc) {
   ];
   y = doc.tableau(y, ['', ''], lignes, {
     showHead: false,
-    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 38, fillColor: [242, 244, 247] } },
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 38, fillColor: doc.c.libelleFond, textColor: doc.c.enteteTexte } },
     styles: { font: 'helvetica', fontSize: 9, cellPadding: 2, lineColor: 150, lineWidth: 0.15, textColor: 0 },
   });
   y = doc.sousTitre('À compléter', y);
@@ -692,7 +730,7 @@ function sectionTirages(doc: Doc) {
 
 /** Construit le PDF et renvoie son contenu binaire. */
 export function exporterPdf(t: Tournoi, o: OptionsPdf = OPTIONS_PDF_DEFAUT): Uint8Array {
-  const doc = new Doc(t);
+  const doc = new Doc(t, o.charte ?? true);
   if (o.infos) sectionInfos(doc);
   if (o.inscrits) sectionInscrits(doc);
   if (o.poules) sectionPoules(doc);
