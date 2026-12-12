@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { changerAttributionTerrains, controlesPlanning, convocations, creneauxJour, debutEnMinutes, decalerMatchs, duree, estLance, planifier, terrainsAuFil } from '../engine/planning';
+import { Fragment, useState } from 'react';
+import { avanceConvocation, contactsPaire, etatEnvoi, lienMail, lienWhatsApp, listeConvocations, marquerEnvoyees, sujetConvocation, texteConvocation } from '../engine/convocation';
+import { changerAttributionTerrains, controlesPlanning, type Convocation, creneauxJour, debutEnMinutes, decalerMatchs, duree, estLance, planifier, terrainsAuFil } from '../engine/planning';
 import { DEF_FORMATS, FORMATS } from '../engine/regles';
 import { estExempt, nomPaireId, resoudre } from '../engine/tournoi';
-import type { FormatCode, Match, Tournoi } from '../engine/types';
+import type { FormatCode, Match, ReglagesConvocation, Tournoi } from '../engine/types';
 import { ChoixTerrain, dateCourte, heure, PastilleBalles, Problemes, texteScore } from './commun';
-import { confirmer } from './stockage';
+import { avertir, confirmer, ouvrirLien } from './stockage';
 
 type Maj = (f: (t: Tournoi) => Tournoi) => void;
 
@@ -108,7 +109,7 @@ export function OngletPlanning({ t, maj }: { t: Tournoi; maj: Maj }) {
         setRetard(false);
         setMessage(`Matchs du ${dateCourte(date + 'T12:00')} à partir de ${depuis} décalés de ${min > 0 ? '+' : ''}${min} min. Vérifie les alertes ci-dessous (fin de journée, pauses).`);
       }} />}
-      {convoc ? <Convocations t={t} /> : <>
+      {convoc ? <Convocations t={t} maj={maj} /> : <>
       <Problemes liste={controlesPlanning(t)} okTexte={planifies.length ? 'Temps de repos, nombre de matchs par jour et terrains respectés' : undefined} />
       {jours.map((j) => {
         const ms = planifies.filter((m) => m.debut!.startsWith(j)).sort((a, b) => a.debut!.localeCompare(b.debut!) || (a.terrainId ?? '').localeCompare(b.terrainId ?? '') || a.ordre - b.ordre);
@@ -252,44 +253,96 @@ function Retard({ t, onValider, onFermer }: { t: Tournoi; onValider: (date: stri
   );
 }
 
-function Convocations({ t }: { t: Tournoi }) {
-  const [avance, setAvance] = useState(30);
+function Convocations({ t, maj }: { t: Tournoi; maj: Maj }) {
   const [copie, setCopie] = useState('');
-  const liste = convocations(t, avance).sort((a, b) => (a.heure ?? '9999').localeCompare(b.heure ?? '9999'));
-  const jourLong = (d: string) => new Date(d.slice(0, 10) + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const [ouvert, setOuvert] = useState<string | null>(null);
+  const avance = avanceConvocation(t);
+  const liste = listeConvocations(t);
   const terrain = (id?: string) => t.terrains.find((x) => x.id === id)?.nom ?? '';
-  const texte = (c: (typeof liste)[number]) => {
-    if (!c.match || !c.heure) return `${nomPaireId(t, c.paireId)} : horaire à venir (dépend des résultats précédents).`;
-    return `🎾 ${t.nom}${t.lieu ? ` — ${t.lieu}` : ''}\n${nomPaireId(t, c.paireId)} : convocation le ${jourLong(c.heure)} à ${heure(c.heure)}.\n`
-      + `Match à ${heure(c.match.debut)}${terrain(c.match.terrainId) ? ` sur le ${terrain(c.match.terrainId)}` : ' (terrain attribué sur place)'}`
-      + `${c.adversaire && c.adversaire !== 'BYE' ? ` contre ${nomPaireId(t, c.adversaire)}` : ''} (${c.match.libelle}).`;
+  const texte = (c: Convocation) => texteConvocation(t, c);
+  const sujet = sujetConvocation(t);
+  const setReglage = (v: Partial<ReglagesConvocation>) => maj((x) => ({ ...x, convocation: { avance: avanceConvocation(x), ...x.convocation, ...v } }));
+  const marquer = (cs: Convocation[]) => maj((x) => marquerEnvoyees(x, cs));
+  const basculer = (c: Convocation) => {
+    if (etatEnvoi(t, c) === 'OK') maj((x) => {
+      const envoyees = { ...(x.convocation?.envoyees ?? {}) };
+      delete envoyees[c.paireId];
+      return { ...x, convocation: { avance: avanceConvocation(x), ...x.convocation, envoyees } };
+    });
+    else marquer([c]);
   };
-  const tout = liste.map(texte).join('\n\n');
-  const copier = async (s: string, cle: string) => {
-    try { await navigator.clipboard.writeText(s); setCopie(cle); setTimeout(() => setCopie(''), 1500); } catch { /* copie manuelle dans la zone de texte */ }
+  const copier = async (s: string, cle: string, cs: Convocation[]) => {
+    try { await navigator.clipboard.writeText(s); setCopie(cle); setTimeout(() => setCopie(''), 1500); } catch { setOuvert(cs[0]?.paireId ?? null); return; }
+    marquer(cs);
   };
+  const ouvrir = async (url: string, cs: Convocation[]) => {
+    try { await ouvrirLien(url); marquer(cs); } catch (e) { avertir(`Impossible d'ouvrir le lien : ${(e as Error).message ?? e}`); }
+  };
+  const programmees = liste.filter((c) => c.heure);
+  const avecMail = programmees.filter((c) => contactsPaire(t, c.paireId).emails.length);
+  const emailsGroupe = [...new Set(avecMail.flatMap((c) => contactsPaire(t, c.paireId).emails))];
+  const sansContact = liste.filter((c) => { const k = contactsPaire(t, c.paireId); return !k.emails.length && !k.joueurs.some((j) => j.whatsapp); }).length;
+  const transmises = liste.filter((c) => etatEnvoi(t, c) === 'OK').length;
+  const aRenvoyer = liste.filter((c) => etatEnvoi(t, c) === 'MODIFIEE').length;
+  const tout = liste.map(texte).join('\n\n— — —\n\n');
+  const mailGroupe = () => ouvrir(lienMail([], sujet, `Bonjour à tous,\n\nVoici les convocations du tournoi. Retrouvez votre paire ci-dessous.\n\n${avecMail.map(texte).join('\n\n— — —\n\n')}`, emailsGroupe), avecMail);
   return (
     <section className="carte">
       <h2>Convocations</h2>
       <div className="barre">
-        <span>Convoquer <input type="number" min={0} step={5} value={avance} onChange={(e) => setAvance(Math.max(0, +e.target.value))} style={{ width: 70, display: 'inline-block' }} /> min avant le match</span>
-        <button onClick={() => copier(tout, 'tout')}>{copie === 'tout' ? '✓ Copié' : 'Tout copier'}</button>
+        <span>Convoquer <input type="number" min={0} step={5} value={avance} onChange={(e) => setReglage({ avance: Math.max(0, +e.target.value) })} style={{ width: 70, display: 'inline-block' }} /> min avant le match</span>
+        <button onClick={() => copier(tout, 'tout', liste)}>{copie === 'tout' ? '✓ Copié' : 'Tout copier'}</button>
+        <button className="secondaire" disabled={!emailsGroupe.length} onClick={mailGroupe}
+          title="Un seul e-mail avec toutes les convocations, destinataires en copie cachée">✉️ Mail groupé ({emailsGroupe.length} adresse{emailsGroupe.length > 1 ? 's' : ''})</button>
         <button className="secondaire" onClick={() => window.print()}>Imprimer</button>
       </div>
-      <p className="aide">Chaque paire est convoquée à son prochain match programmé. Copie le message d'une paire pour l'envoyer par SMS, WhatsApp ou e-mail.</p>
+      <label>Texte ajouté à la fin de chaque convocation
+        <textarea rows={2} style={{ width: '100%', font: 'inherit' }} value={t.convocation?.message ?? ''}
+          placeholder="Ex. : Merci de confirmer en répondant à ce message. Balles fournies, prévoir 15 min d'échauffement."
+          onChange={(e) => setReglage({ message: e.target.value || undefined })} />
+      </label>
+      <p className="aide">
+        Chaque paire est convoquée à son prochain match programmé{terrainsAuFil(t) ? ' ; le terrain est attribué sur place' : ''}.
+        Les boutons WhatsApp et e-mail ouvrent le message déjà rédigé, il ne reste qu'à l'envoyer.
+        {' '}<b>{transmises}/{liste.length}</b> transmise{transmises > 1 ? 's' : ''}
+        {aRenvoyer ? <>, <b>{aRenvoyer}</b> à renvoyer (horaire modifié)</> : null}.
+        {sansContact ? <> {sansContact} paire{sansContact > 1 ? 's' : ''} sans téléphone ni e-mail : à compléter dans l'onglet Inscrits (ou bouton WhatsApp pour choisir le contact).</> : null}
+      </p>
       <table className="tableau-simple convocations">
-        <thead><tr><th>Paire</th><th>Convocation</th><th>Match</th><th>Terrain</th><th>Adversaire</th><th></th></tr></thead>
+        <thead><tr><th>Paire</th><th>Convocation</th><th>Match</th><th>Terrain</th><th>Adversaire</th><th>Envoyer</th><th>Suivi</th></tr></thead>
         <tbody>
-          {liste.map((c) => (
-            <tr key={c.paireId}>
-              <td>{nomPaireId(t, c.paireId)}</td>
-              <td><b>{c.heure ? `${dateCourte(c.heure)} ${heure(c.heure)}` : '—'}</b></td>
-              <td>{c.match ? <>{heure(c.match.debut)} <span className="muted">· {c.match.libelle}</span></> : <span className="muted">à venir</span>}</td>
-              <td>{c.match ? terrain(c.match.terrainId) || <span className="muted">à définir</span> : ''}</td>
-              <td>{c.adversaire ? (c.adversaire === 'BYE' ? 'exempt' : nomPaireId(t, c.adversaire)) : c.match ? <span className="muted">à déterminer</span> : ''}</td>
-              <td><button className="lien" onClick={() => copier(texte(c), c.paireId)}>{copie === c.paireId ? '✓ Copié' : 'Copier'}</button></td>
-            </tr>
-          ))}
+          {liste.map((c) => {
+            const k = contactsPaire(t, c.paireId);
+            const msg = texte(c);
+            const tels = k.joueurs.filter((j) => j.whatsapp);
+            const etat = etatEnvoi(t, c);
+            return (
+              <Fragment key={c.paireId}>
+                <tr>
+                  <td>{nomPaireId(t, c.paireId)}</td>
+                  <td><b>{c.heure ? `${dateCourte(c.heure)} ${heure(c.heure)}` : '—'}</b></td>
+                  <td>{c.match ? <>{heure(c.match.debut)} <span className="muted">· {c.match.libelle}</span></> : <span className="muted">à venir</span>}</td>
+                  <td>{c.match ? terrain(c.match.terrainId) || <span className="muted">sur place</span> : ''}</td>
+                  <td>{c.adversaire ? (c.adversaire === 'BYE' ? 'exempt' : nomPaireId(t, c.adversaire)) : c.match ? <span className="muted">à déterminer</span> : ''}</td>
+                  <td className="actions-ligne">
+                    {tels.length
+                      ? tels.map((j) => <button key={j.whatsapp} className="lien" title={j.joueur.tel} onClick={() => ouvrir(lienWhatsApp(j.whatsapp, msg), [c])}>WhatsApp {j.joueur.prenom || j.joueur.nom}</button>)
+                      : <button className="lien" title="Aucun numéro : WhatsApp demandera à qui l'envoyer" onClick={() => ouvrir(lienWhatsApp(null, msg), [c])}>WhatsApp</button>}
+                    <button className="lien" title={k.emails.join(', ') || 'Aucune adresse : à saisir dans la messagerie'} onClick={() => ouvrir(lienMail(k.emails, sujet, msg), [c])}>E-mail</button>
+                    <button className="lien" onClick={() => copier(msg, c.paireId, [c])}>{copie === c.paireId ? '✓ Copié' : 'Copier'}</button>
+                    <button className="lien" onClick={() => setOuvert(ouvert === c.paireId ? null : c.paireId)}>{ouvert === c.paireId ? 'Masquer' : 'Voir'}</button>
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }} title="Cochée automatiquement à l'envoi">
+                    <input type="checkbox" id={`env-${c.paireId}`} checked={etat === 'OK'} onChange={() => basculer(c)} style={{ verticalAlign: 'middle' }} />
+                    {' '}<span className={etat === 'MODIFIEE' ? '' : 'muted'} onClick={() => basculer(c)} style={{ cursor: 'pointer' }}>{etat === 'OK' ? 'envoyée' : etat === 'MODIFIEE' ? '⚠ horaire modifié' : 'à envoyer'}</span>
+                  </td>
+                </tr>
+                {ouvert === c.paireId && (
+                  <tr><td colSpan={7}><textarea readOnly rows={msg.split('\n').length + 1} style={{ width: '100%', font: 'inherit' }} value={msg} onFocus={(e) => e.target.select()} /></td></tr>
+                )}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </section>

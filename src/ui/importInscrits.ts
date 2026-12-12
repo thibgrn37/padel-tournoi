@@ -19,7 +19,7 @@ export async function lireFichier(f: File): Promise<Tableur> {
   return { entetes: entetes.map((e, i) => e || `Colonne ${i + 1}`), lignes };
 }
 
-export const CHAMPS_JOUEUR = ['nom', 'prenom', 'licence', 'sexe', 'classement', 'club'] as const;
+export const CHAMPS_JOUEUR = ['nom', 'prenom', 'licence', 'sexe', 'classement', 'club', 'tel', 'email'] as const;
 export type ChampJoueur = (typeof CHAMPS_JOUEUR)[number];
 
 export interface Mappage {
@@ -43,6 +43,7 @@ export function devinerMappage(entetes: string[], sexeParDefaut: Sexe): Mappage 
   };
   const motifs: Record<ChampJoueur, RegExp> = {
     nom: /^nom|nom( |$)|name/, prenom: /pr[e]?nom|first/, licence: /licen/, sexe: /sexe|genre|civil/, classement: /class|rang|rank/, club: /club/,
+    tel: /tel|portable|mobile|phone|gsm/, email: /mail|courriel/,
   };
   const deuxJoueurs = h.some((x) => /(2|joueur 2|j2)/.test(x) && /nom/.test(x));
   if (deuxJoueurs) {
@@ -61,7 +62,8 @@ function lireJoueur(l: string[], m: Partial<Record<ChampJoueur, number>>, sexePa
   const s = norm(v('sexe'));
   const sexe: Sexe = /^(f|d|mme|madame|femme|dame)/.test(s) ? 'F' : /^(h|m|mr|monsieur|homme)/.test(s) ? 'H' : sexeParDefaut;
   const cl = parseInt(v('classement').replace(/[^\d]/g, ''), 10);
-  return { nom: v('nom'), prenom: v('prenom'), licence: v('licence') || undefined, sexe, classement: Number.isFinite(cl) && cl > 0 ? cl : null, club: v('club') || undefined };
+  return { nom: v('nom'), prenom: v('prenom'), licence: v('licence') || undefined, sexe, classement: Number.isFinite(cl) && cl > 0 ? cl : null, club: v('club') || undefined,
+    tel: v('tel') || undefined, email: v('email') || undefined };
 }
 
 export function convertir(t: Tableur, m: Mappage, premierOrdre: number): Paire[] {

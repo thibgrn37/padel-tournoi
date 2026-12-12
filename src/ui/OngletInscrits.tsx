@@ -105,6 +105,7 @@ export function OngletInscrits({ t, maj }: { t: Tournoi; maj: Maj }) {
 const ligneJoueur = (j: Joueur) => (
   <>
     {j.prenom} <b>{j.nom}</b> <span className="muted">({j.sexe}, {j.classement ?? 'NC'}{j.licence ? `, ${j.licence}` : ''})</span>
+    {j.tel && <span className="muted" title={j.tel}> 📱</span>}{j.email && <span className="muted" title={j.email}> ✉️</span>}
   </>
 );
 
@@ -131,6 +132,10 @@ function EditionPaire({ paire, onValider, onFermer }: { paire: Paire; onValider:
             <input type="number" min={1} value={j.classement ?? ''} onChange={(e) => setJ({ classement: e.target.value ? +e.target.value : null })} />
           </label>
         </div>
+        <div className="ligne">
+          <label>Téléphone (WhatsApp)<input type="tel" placeholder="06 12 34 56 78" value={j.tel ?? ''} onChange={(e) => setJ({ tel: e.target.value || undefined })} /></label>
+          <label>E-mail<input type="email" value={j.email ?? ''} onChange={(e) => setJ({ email: e.target.value || undefined })} /></label>
+        </div>
       </fieldset>
     );
   };
@@ -150,7 +155,7 @@ function EditionPaire({ paire, onValider, onFermer }: { paire: Paire; onValider:
   );
 }
 
-const LIBELLES: Record<string, string> = { nom: 'Nom', prenom: 'Prénom', licence: 'Licence', sexe: 'Sexe', classement: 'Classement', club: 'Club' };
+const LIBELLES: Record<string, string> = { nom: 'Nom', prenom: 'Prénom', licence: 'Licence', sexe: 'Sexe', classement: 'Classement', club: 'Club', tel: 'Téléphone', email: 'E-mail' };
 
 function ImportModale({ imp, setImp, t, onValider }: {
   imp: { tab: Tableur; map: Mappage }; setImp: (x: { tab: Tableur; map: Mappage } | null) => void; t: Tournoi; onValider: (p: Paire[]) => void;
