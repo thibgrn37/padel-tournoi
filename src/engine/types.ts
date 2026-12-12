@@ -14,6 +14,10 @@ export interface Joueur {
   /** Rang au classement FFT (H ou F selon le sexe). null = non classé. */
   classement: number | null;
   club?: string;
+  /** Téléphone portable (pour la convocation WhatsApp). */
+  tel?: string;
+  /** Adresse e-mail (pour la convocation par mail). */
+  email?: string;
 }
 
 export interface Paire {
@@ -203,4 +207,15 @@ export interface Tournoi {
   tirages: Tirage[];
   /** Réglages de l'écran de diffusion. */
   affichage?: Affichage;
+  /** Réglages et suivi des convocations. */
+  convocation?: ReglagesConvocation;
+}
+
+export interface ReglagesConvocation {
+  /** Minutes entre l'heure de convocation et le début du match. */
+  avance: number;
+  /** Texte ajouté à la fin de chaque message (consignes, adresse, confirmation…). */
+  message?: string;
+  /** Convocations transmises : id de paire → heure de convocation envoyée (AAAA-MM-JJTHH:mm). */
+  envoyees?: Record<string, string>;
 }

@@ -1,3 +1,4 @@
+import { contactsPaire, etatEnvoi, lienMail, lienWhatsApp, listeConvocations, marquerEnvoyees, numeroWhatsApp, texteConvocation } from './convocation';
 import { describe, expect, it } from 'vitest';
 import {
   classementRetenu, controleMatchsParJour, controleScore, equivalenceDameEnMessieurs, formatsAutorises, interdictionTop, poidsPaire,
@@ -482,5 +483,39 @@ describe('arbres', () => {
     expect(l[0].profondeur).toBe(4);
     const compte = (n: any): number => (n ? 1 + compte(n.enfants[0]) + compte(n.enfants[1]) : 0);
     expect(l.reduce((s, a) => s + compte(a.racine), 0)).toBe(t.matchs.length);
+  });
+});
+
+describe('convocations WhatsApp / e-mail', () => {
+  it('numéros au format international', () => {
+    expect(numeroWhatsApp('06 12 34 56 78')).toBe('33612345678');
+    expect(numeroWhatsApp('612345678')).toBe('33612345678');
+    expect(numeroWhatsApp('+33 6 12 34 56 78')).toBe('33612345678');
+    expect(numeroWhatsApp('0032 470 12 34 56')).toBe('32470123456');
+    expect(numeroWhatsApp('12')).toBeNull();
+    expect(numeroWhatsApp(undefined)).toBeNull();
+  });
+  it('liens pré-remplis', () => {
+    expect(lienWhatsApp('0612345678', 'Salut à 18h')).toBe('https://wa.me/33612345678?text=Salut%20%C3%A0%2018h');
+    expect(lienWhatsApp(null, 'x')).toBe('https://wa.me/?text=x');
+    const m = lienMail(['a@b.fr', 'c@d.fr'], 'Convocation', 'L1\nL2', ['z@z.fr']);
+    expect(m).toBe('mailto:a%40b.fr,c%40d.fr?bcc=z%40z.fr&subject=Convocation&body=L1%0D%0AL2');
+  });
+  it('texte, contacts et suivi des envois', () => {
+    let t = planifier(genererFormule(tournoiTest(16, 'TMC'), 7)).tournoi;
+    t = { ...t, paires: t.paires.map((p, i) => (i === 0 ? { ...p, j1: { ...p.j1, tel: '06 11 22 33 44', email: 'j1@club.fr' }, j2: { ...p.j2, email: 'pas-un-mail' } } : p)) };
+    const liste = listeConvocations(t);
+    expect(liste.length).toBe(16);
+    const c = liste.find((x) => x.paireId === t.paires[0].id)!;
+    const txt = texteConvocation({ ...t, convocation: { avance: 30, message: 'Merci de confirmer.' } }, c);
+    expect(txt).toContain('convoqués le');
+    expect(txt).toContain('Merci de confirmer.');
+    const k = contactsPaire(t, c.paireId);
+    expect(k.emails).toEqual(['j1@club.fr']);
+    expect(k.joueurs[0].whatsapp).toBe('33611223344');
+    expect(etatEnvoi(t, c)).toBe('NON');
+    const t2 = marquerEnvoyees(t, [c]);
+    expect(etatEnvoi(t2, c)).toBe('OK');
+    expect(etatEnvoi(t2, { ...c, heure: '2099-01-01T08:00' })).toBe('MODIFIEE');
   });
 });

@@ -17,7 +17,7 @@ const PARTIES: [keyof Omit<OptionsPdf, 'avanceConvocation'>, string, string][] =
 ];
 
 export function ExportPdf({ t, onFermer }: { t: Tournoi; onFermer: () => void }) {
-  const [o, setO] = useState<OptionsPdf>(OPTIONS_PDF_DEFAUT);
+  const [o, setO] = useState<OptionsPdf>({ ...OPTIONS_PDF_DEFAUT, avanceConvocation: t.convocation?.avance ?? OPTIONS_PDF_DEFAUT.avanceConvocation });
   const [encours, setEncours] = useState(false);
   const creer = async () => {
     setEncours(true);

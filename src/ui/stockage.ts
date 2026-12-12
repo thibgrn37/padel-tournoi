@@ -144,3 +144,15 @@ export async function avertir(message: string) {
     await msg(message, { title: 'Padel Tournoi' });
   } else window.alert(message);
 }
+
+/** Ouvre un lien externe (WhatsApp, messagerie…) dans l'application du système. */
+export async function ouvrirLien(url: string) {
+  if (estTauri()) {
+    const { openUrl } = await import('@tauri-apps/plugin-opener');
+    await openUrl(url);
+  } else if (url.startsWith('mailto:')) {
+    window.location.href = url;
+  } else {
+    window.open(url, '_blank', 'noopener');
+  }
+}
