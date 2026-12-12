@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { classementFinal, estExempt, nomPaireId, paireParId, poids, resoudre, saisirResultat } from '../engine/tournoi';
 import type { Match, Tournoi } from '../engine/types';
-import { LigneMatch, SaisieScore } from './commun';
+import { terrainsAuFil } from '../engine/planning';
+import { ChoixTerrain, LigneMatch, SaisieScore } from './commun';
 import { enregistrerFichier, nomFichier } from './stockage';
 
 type Maj = (f: (t: Tournoi) => Tournoi) => void;
@@ -22,7 +23,13 @@ export function OngletResultats({ t, maj }: { t: Tournoi; maj: Maj }) {
       <section className="carte">
         <h2>À jouer ({aJouer.length})</h2>
         {enAttente > 0 && <p className="muted">{enAttente} autre(s) match(s) en attente des résultats précédents.</p>}
-        <div className="liste-matchs">{aJouer.map((m) => <LigneMatch key={m.id} t={t} m={m} onClic={() => setSaisie(m)} />)}</div>
+        {terrainsAuFil(t) && aJouer.length > 0 && <p className="aide">Choisis le terrain quand le match est lancé.</p>}
+        <div className="liste-matchs">{aJouer.map((m) => terrainsAuFil(t) ? (
+          <div key={m.id}>
+            <LigneMatch t={t} m={m} onClic={() => setSaisie(m)} />
+            <ChoixTerrain t={t} m={m} onChoix={(id) => maj((x) => ({ ...x, matchs: x.matchs.map((y) => (y.id === m.id ? { ...y, terrainId: id } : y)) }))} />
+          </div>
+        ) : <LigneMatch key={m.id} t={t} m={m} onClic={() => setSaisie(m)} />)}</div>
       </section>
       <section className="carte">
         <h2>Joués ({joues.length})</h2>

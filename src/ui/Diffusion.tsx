@@ -86,7 +86,7 @@ function ContenuPage({ t, p }: { t: Tournoi; p: Page }) {
             return (
               <tr key={m.id}>
                 <td className="d-heure">{heure(m.debut)}<div className="d-petit">{dateCourte(m.debut)}</div></td>
-                <td className="d-terrain">{t.terrains.find((x) => x.id === m.terrainId)?.nom}</td>
+                <td className="d-terrain">{t.terrains.find((x) => x.id === m.terrainId)?.nom ?? <span className="d-petit">terrain à définir</span>}</td>
                 <td><div className="d-petit">{m.libelle}</div>{a ? nomPaireId(t, a) : 'à déterminer'} <span className="d-contre">contre</span> {b ? nomPaireId(t, b) : 'à déterminer'}</td>
               </tr>
             );

@@ -179,3 +179,6 @@ details ul { font-size: 13px; }
 .planning td.case-match[draggable='true'], .glissable { cursor: grab; }
 .planning td.glisse { opacity: 0.4; }
 .planning td.cible { outline: 2px dashed var(--accent); outline-offset: -3px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+select.choix-terrain { font-size: 12px; padding: 1px 4px; width: auto; max-width: 100%; margin-top: 4px; }
+select.choix-terrain.a-definir { color: var(--alerte); }
+.case-creneau-libre { color: var(--muted); font-size: 11px; text-align: center; }

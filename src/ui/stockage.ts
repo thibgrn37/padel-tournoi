@@ -99,6 +99,23 @@ export async function enregistrerFichier(contenu: string, nomParDefaut: string, 
   URL.revokeObjectURL(url);
 }
 
+/** Enregistre un fichier binaire (PDF…) : boîte « Enregistrer sous » dans l'app, téléchargement dans un navigateur. */
+export async function enregistrerBinaire(octets: Uint8Array, nomParDefaut: string, extension: string, type: string) {
+  if (estTauri()) {
+    const { save } = await import('@tauri-apps/plugin-dialog');
+    const { writeFile } = await import('@tauri-apps/plugin-fs');
+    const chemin = await save({ defaultPath: nomParDefaut, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
+    if (chemin) await writeFile(chemin, octets);
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([octets as BlobPart], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nomParDefaut;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function choisirFichier(accept: string): Promise<File | null> {
   return new Promise((ok) => {
     const input = document.createElement('input');

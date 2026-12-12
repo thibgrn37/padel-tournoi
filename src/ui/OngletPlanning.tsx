@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { controlesPlanning, convocations, debutEnMinutes, decalerMatchs, duree, planifier } from '../engine/planning';
+import { changerAttributionTerrains, controlesPlanning, convocations, creneauxJour, debutEnMinutes, decalerMatchs, duree, estLance, planifier, terrainsAuFil } from '../engine/planning';
 import { DEF_FORMATS, FORMATS } from '../engine/regles';
 import { estExempt, nomPaireId, resoudre } from '../engine/tournoi';
 import type { FormatCode, Match, Tournoi } from '../engine/types';
-import { dateCourte, heure, PastilleBalles, Problemes, texteScore } from './commun';
+import { ChoixTerrain, dateCourte, heure, PastilleBalles, Problemes, texteScore } from './commun';
 import { confirmer } from './stockage';
 
 type Maj = (f: (t: Tournoi) => Tournoi) => void;
@@ -20,15 +20,35 @@ export function OngletPlanning({ t, maj }: { t: Tournoi; maj: Maj }) {
   const [retard, setRetard] = useState(false);
   const [convoc, setConvoc] = useState(false);
   const [survol, setSurvol] = useState<string | null>(null);
-  /** Dépose le match glissé sur un créneau : échange avec le match qui s'y trouve, s'il y en a un. */
-  const deposer = (debut: string, terrainId: string) => {
+  const auFil = terrainsAuFil(t);
+  /** Attribue (ou retire) le terrain d'un match : en attribution au fil du tournoi, c'est le lancement du match. */
+  const attribuerTerrain = (id: string, terrainId: string | undefined) =>
+    maj((x) => ({ ...x, matchs: x.matchs.map((y) => (y.id === id ? { ...y, terrainId } : y)) }));
+  /**
+   * Dépose le match glissé sur un créneau : échange avec le match qui s'y trouve, s'il y en a un.
+   * Terrains au fil du tournoi : seul l'horaire change (`occupantId` = match déposé dessus).
+   */
+  const deposer = (debut: string, terrainId: string | undefined, occupantId?: string) => {
     const id = glisse;
     setGlisse(null);
     setSurvol(null);
     if (!id) return;
     maj((x) => {
       const m = x.matchs.find((y) => y.id === id);
-      if (!m || (m.debut === debut && m.terrainId === terrainId)) return x;
+      if (!m) return x;
+      if (terrainId === undefined) {
+        const occ = occupantId ? x.matchs.find((y) => y.id === occupantId && y.id !== id) : undefined;
+        if ((m.debut === debut && !occ) || occ?.resultat || (occ && estLance(x, occ))) return x;
+        return {
+          ...x,
+          matchs: x.matchs.map((y) => {
+            if (y.id === id) return { ...y, debut, verrouille: true };
+            if (occ && y.id === occ.id) return { ...y, debut: m.debut, verrouille: !!m.debut };
+            return y;
+          }),
+        };
+      }
+      if (m.debut === debut && m.terrainId === terrainId) return x;
       const occupant = x.matchs.find((y) => y.id !== id && y.debut === debut && y.terrainId === terrainId);
       if (occupant?.resultat) return x;
       return {
@@ -42,13 +62,14 @@ export function OngletPlanning({ t, maj }: { t: Tournoi; maj: Maj }) {
     });
     setMessage('Match déplacé et verrouillé 🔒. Vérifie les alertes de repos ci-dessus.');
   };
-  const cible = (debut: string, terrainId: string, occupe?: Match) => ({
-    onDragOver: (e: React.DragEvent) => { if (glisse && !occupe?.resultat) { e.preventDefault(); setSurvol(`${debut}|${terrainId}`); } },
-    onDragLeave: () => setSurvol((s) => (s === `${debut}|${terrainId}` ? null : s)),
-    onDrop: (e: React.DragEvent) => { e.preventDefault(); deposer(debut, terrainId); },
+  /** `cle` distingue les cases d'un même créneau quand les terrains ne sont pas attribués. */
+  const cible = (debut: string, cle: string, occupe?: Match) => ({
+    onDragOver: (e: React.DragEvent) => { if (glisse && !occupe?.resultat && !(occupe && estLance(t, occupe))) { e.preventDefault(); setSurvol(`${debut}|${cle}`); } },
+    onDragLeave: () => setSurvol((s) => (s === `${debut}|${cle}` ? null : s)),
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); if (auFil) deposer(debut, undefined, occupe?.id); else deposer(debut, cle); },
   });
   const source = (m: Match) => ({
-    draggable: !m.resultat,
+    draggable: !m.resultat && !estLance(t, m),
     onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/plain', m.id); e.dataTransfer.effectAllowed = 'move'; setGlisse(m.id); },
     onDragEnd: () => { setGlisse(null); setSurvol(null); },
   });
@@ -71,7 +92,15 @@ export function OngletPlanning({ t, maj }: { t: Tournoi; maj: Maj }) {
         <button onClick={calculer} disabled={!t.matchs.length}>{planifies.length ? 'Recalculer le planning' : 'Calculer le planning'}</button>
         <button className="secondaire" onClick={() => setRetard(true)} disabled={!planifies.some((m) => !m.resultat)}>⏱ Retard…</button>
         <button className={convoc ? '' : 'secondaire'} onClick={() => setConvoc((x) => !x)} disabled={!planifies.length}>{convoc ? 'Retour au planning' : '✉️ Convocations'}</button>
-        <span className="muted">{planifies.length} match(s) programmé(s){nonPlanifies.length ? `, ${nonPlanifies.length} non programmé(s)` : ''}. Glisse un match sur un autre créneau pour le déplacer (sur un match : ils s'échangent), ou clique dessus pour choisir l'heure exacte.</span>
+        <label className="case" title="Au fil du tournoi : le planning fixe les horaires et le nombre de matchs par créneau, le terrain se choisit au lancement de chaque match.">
+          <input type="checkbox" checked={auFil} onChange={async (e) => {
+            const v = e.target.checked;
+            if (v && planifies.some((m) => !m.resultat && m.terrainId) && !(await confirmer('Attribuer les terrains au fil du tournoi ? Les matchs non joués gardent leur horaire mais perdent leur terrain.'))) return;
+            maj((x) => changerAttributionTerrains(x, v ? 'AU_FIL' : 'PLANNING'));
+            setMessage(v ? 'Terrains attribués au fil du tournoi : choisis le terrain au lancement de chaque match.' : 'Le prochain calcul du planning attribuera aussi un terrain à chaque match.');
+          }} /> Terrains attribués au fil du tournoi
+        </label>
+        <span className="muted">{planifies.length} match(s) programmé(s){nonPlanifies.length ? `, ${nonPlanifies.length} non programmé(s)` : ''}. Glisse un match sur un autre créneau pour le déplacer (sur un match : ils s'échangent), ou clique dessus pour choisir l'heure exacte.{auFil ? ' Choisis le terrain au lancement du match.' : ''}</span>
       </div>
       {message && <p className="info">{message}</p>}
       {retard && <Retard t={t} onFermer={() => setRetard(false)} onValider={(date, min, depuis) => {
@@ -82,32 +111,51 @@ export function OngletPlanning({ t, maj }: { t: Tournoi; maj: Maj }) {
       {convoc ? <Convocations t={t} /> : <>
       <Problemes liste={controlesPlanning(t)} okTexte={planifies.length ? 'Temps de repos, nombre de matchs par jour et terrains respectés' : undefined} />
       {jours.map((j) => {
-        const ms = planifies.filter((m) => m.debut!.startsWith(j)).sort((a, b) => a.debut!.localeCompare(b.debut!) || (a.terrainId ?? '').localeCompare(b.terrainId ?? ''));
-        const heures = [...new Set(ms.map((m) => m.debut!))];
+        const ms = planifies.filter((m) => m.debut!.startsWith(j)).sort((a, b) => a.debut!.localeCompare(b.debut!) || (a.terrainId ?? '').localeCompare(b.terrainId ?? '') || a.ordre - b.ordre);
+        const heures = creneauxJour(t, j, ms.map((m) => m.debut!));
+        // terrains au fil du tournoi : autant de cases par créneau que de terrains (plus si le créneau déborde)
+        const nCases = Math.max(1, t.terrains.length, ...heures.map((h) => ms.filter((x) => x.debut === h).length));
+        const caseMatch = (m: Match, h: string, cle: string) => {
+          const a = resoudre(t, m.a), b = resoudre(t, m.b);
+          const lance = estLance(t, m);
+          return (
+            <td key={cle} className={`case-match ${m.resultat ? 'joue' : ''}${glisse === m.id ? ' glisse' : ''}${classeSurvol(h, cle)}`} onClick={() => setEdition(m)} {...source(m)} {...cible(h, cle, m)}>
+              <div className="muted">{m.verrouille ? '🔒 ' : ''}{lance ? '▶ ' : ''}{m.libelle} · {m.format} · fin {finTexte(t, m)} <PastilleBalles t={t} m={m} /></div>
+              <div>{a ? nomPaireId(t, a) : '…'}</div>
+              <div>{b ? nomPaireId(t, b) : '…'}</div>
+              {m.resultat && <div className="score">{texteScore(m.resultat)}{auFil && m.terrainId ? <span className="muted"> · {t.terrains.find((c) => c.id === m.terrainId)?.nom}</span> : null}</div>}
+              {auFil && !m.resultat && <ChoixTerrain t={t} m={m} onChoix={(id) => attribuerTerrain(m.id, id)} />}
+            </td>
+          );
+        };
         return (
           <section key={j} className="carte">
             <h2>{new Date(j + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
             <table className="tableau-simple planning">
-              <thead><tr><th>Heure</th>{t.terrains.map((c) => <th key={c.id}>{c.nom}</th>)}</tr></thead>
+              <thead><tr><th>Heure</th>{auFil
+                ? <th colSpan={nCases}>Matchs du créneau ({t.terrains.length} terrain{t.terrains.length > 1 ? 's' : ''}, attribués au lancement)</th>
+                : t.terrains.map((c) => <th key={c.id}>{c.nom}</th>)}</tr></thead>
               <tbody>
-                {heures.map((h) => (
-                  <tr key={h}>
-                    <td className="heure">{heure(h)}</td>
-                    {t.terrains.map((c) => {
-                      const m = ms.find((x) => x.debut === h && x.terrainId === c.id);
-                      if (!m) return <td key={c.id} className={`case-vide${classeSurvol(h, c.id)}`} {...cible(h, c.id)}></td>;
-                      const a = resoudre(t, m.a), b = resoudre(t, m.b);
-                      return (
-                        <td key={c.id} className={`case-match ${m.resultat ? 'joue' : ''}${glisse === m.id ? ' glisse' : ''}${classeSurvol(h, c.id)}`} onClick={() => setEdition(m)} {...source(m)} {...cible(h, c.id, m)}>
-                          <div className="muted">{m.verrouille ? '🔒 ' : ''}{m.libelle} · {m.format} · fin {finTexte(t, m)} <PastilleBalles t={t} m={m} /></div>
-                          <div>{a ? nomPaireId(t, a) : '…'}</div>
-                          <div>{b ? nomPaireId(t, b) : '…'}</div>
-                          {m.resultat && <div className="score">{texteScore(m.resultat)}</div>}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
+                {heures.map((h) => {
+                  const duCreneau = ms.filter((x) => x.debut === h);
+                  return (
+                    <tr key={h}>
+                      <td className="heure">{heure(h)}{!duCreneau.length && <div className="case-creneau-libre">libre</div>}</td>
+                      {auFil
+                        ? Array.from({ length: nCases }, (_, i) => {
+                          const m = duCreneau[i];
+                          const cle = `c${i}`;
+                          if (!m) return <td key={cle} className={`case-vide${classeSurvol(h, cle)}`} {...cible(h, cle)}></td>;
+                          return caseMatch(m, h, cle);
+                        })
+                        : t.terrains.map((c) => {
+                          const m = duCreneau.find((x) => x.terrainId === c.id);
+                          if (!m) return <td key={c.id} className={`case-vide${classeSurvol(h, c.id)}`} {...cible(h, c.id)}></td>;
+                          return caseMatch(m, h, c.id);
+                        })}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </section>
@@ -128,7 +176,8 @@ export function OngletPlanning({ t, maj }: { t: Tournoi; maj: Maj }) {
 function EditionMatch({ t, m, onValider, onFermer }: { t: Tournoi; m: Match; onValider: (m: Match) => void; onFermer: () => void }) {
   const [date, setDate] = useState(m.debut?.slice(0, 10) ?? t.journees[0]?.date ?? '');
   const [h, setH] = useState(m.debut?.slice(11, 16) ?? '09:00');
-  const [terrainId, setTerrainId] = useState(m.terrainId ?? t.terrains[0]?.id);
+  const auFil = terrainsAuFil(t);
+  const [terrainId, setTerrainId] = useState<string | undefined>(m.terrainId ?? (auFil ? undefined : t.terrains[0]?.id));
   const [format, setFormat] = useState<FormatCode>(m.format);
   const [verrouille, setVerrouille] = useState(m.verrouille ?? true);
   return (
@@ -143,8 +192,12 @@ function EditionMatch({ t, m, onValider, onFermer }: { t: Tournoi; m: Match; onV
           </label>
           <label>Heure<input type="time" value={h} onChange={(e) => setH(e.target.value)} /></label>
           <label>Terrain
-            <select value={terrainId} onChange={(e) => setTerrainId(e.target.value)}>
-              {t.terrains.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+            <select value={terrainId ?? ''} onChange={(e) => setTerrainId(e.target.value || undefined)}>
+              {auFil && <option value="">À définir (au lancement)</option>}
+              {t.terrains.map((c) => {
+                const o = auFil ? t.matchs.find((x) => x.id !== m.id && x.terrainId === c.id && estLance(t, x)) : undefined;
+                return <option key={c.id} value={c.id}>{c.nom}{o ? ` (occupé : ${o.libelle})` : ''}</option>;
+              })}
             </select>
           </label>
         </div>
@@ -159,6 +212,7 @@ function EditionMatch({ t, m, onValider, onFermer }: { t: Tournoi; m: Match; onV
           <button className="secondaire" onClick={onFermer}>Annuler</button>
           <button onClick={() => onValider({ ...m, debut: `${date}T${h}`, terrainId, format, verrouille })}>Enregistrer</button>
         </div>
+        {auFil && <p className="aide">Choisir un terrain lance le match : le recalcul du planning ne le déplace plus.</p>}
       </div>
     </div>
   );
@@ -207,7 +261,7 @@ function Convocations({ t }: { t: Tournoi }) {
   const texte = (c: (typeof liste)[number]) => {
     if (!c.match || !c.heure) return `${nomPaireId(t, c.paireId)} : horaire à venir (dépend des résultats précédents).`;
     return `🎾 ${t.nom}${t.lieu ? ` — ${t.lieu}` : ''}\n${nomPaireId(t, c.paireId)} : convocation le ${jourLong(c.heure)} à ${heure(c.heure)}.\n`
-      + `Match à ${heure(c.match.debut)}${terrain(c.match.terrainId) ? ` sur le ${terrain(c.match.terrainId)}` : ''}`
+      + `Match à ${heure(c.match.debut)}${terrain(c.match.terrainId) ? ` sur le ${terrain(c.match.terrainId)}` : ' (terrain attribué sur place)'}`
       + `${c.adversaire && c.adversaire !== 'BYE' ? ` contre ${nomPaireId(t, c.adversaire)}` : ''} (${c.match.libelle}).`;
   };
   const tout = liste.map(texte).join('\n\n');
@@ -231,7 +285,7 @@ function Convocations({ t }: { t: Tournoi }) {
               <td>{nomPaireId(t, c.paireId)}</td>
               <td><b>{c.heure ? `${dateCourte(c.heure)} ${heure(c.heure)}` : '—'}</b></td>
               <td>{c.match ? <>{heure(c.match.debut)} <span className="muted">· {c.match.libelle}</span></> : <span className="muted">à venir</span>}</td>
-              <td>{terrain(c.match?.terrainId)}</td>
+              <td>{c.match ? terrain(c.match.terrainId) || <span className="muted">à définir</span> : ''}</td>
               <td>{c.adversaire ? (c.adversaire === 'BYE' ? 'exempt' : nomPaireId(t, c.adversaire)) : c.match ? <span className="muted">à déterminer</span> : ''}</td>
               <td><button className="lien" onClick={() => copier(texte(c), c.paireId)}>{copie === c.paireId ? '✓ Copié' : 'Copier'}</button></td>
             </tr>

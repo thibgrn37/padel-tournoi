@@ -28,7 +28,7 @@ Chaque modification poussée sur `main` reconstruit l'application (GitHub Action
 7. **Classement** : classement final, export CSV.
 8. **Visualisation** : affichage sur TV ou vidéoprojecteur (programme, poules, arbres, classement) qui défile toutes les X secondes ; logo, titre et couleurs personnalisables. « Diffuser sur un écran » ouvre une fenêtre à glisser sur l'écran, double-clic pour le plein écran.
 
-Le tournoi est sauvegardé automatiquement et rangé dans l'**Historique**. ↶ / ↷ (⌘Z / ⇧⌘Z) annulent et rétablissent la dernière action. **Enregistrer…** crée un fichier `.padel.json` (sauvegarde ou transfert vers un autre ordinateur).
+Le tournoi est sauvegardé automatiquement et rangé dans l'**Historique**. ↶ / ↷ (⌘Z / ⇧⌘Z) annulent et rétablissent la dernière action. **Enregistrer…** crée un fichier `.padel.json` (sauvegarde ou transfert vers un autre ordinateur). **Export PDF…** crée un dossier papier complet à remplir à la main (infos, inscrits, poules, tableaux, planning, convocations, feuilles de match, classement) pour transmettre le tournoi à quelqu'un qui le gère sans l'app.
 
 Les règles appliquées et les choix d'interprétation sont décrits dans [docs/regles-fft-2026.md](docs/regles-fft-2026.md).
 
