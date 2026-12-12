@@ -5,9 +5,9 @@ import { jsPDF } from 'jspdf';
 import { autoTable, type CellHookData, type RowInput } from 'jspdf-autotable';
 import { arbres, provenance, type Noeud } from '../engine/arbres';
 import { ballesNeuves, regleBalles } from '../engine/balles';
-import { convocations } from '../engine/planning';
+import { convocations, creneauxJour, terrainsAuFil } from '../engine/planning';
 import { classementPoule } from '../engine/poules';
-import { DEF_FORMATS, POINTS_POULE, reposApres } from '../engine/regles';
+import { DEF_FORMATS, POINTS_POULE, reposApres, reposTournoi } from '../engine/regles';
 import { chapeaux, numeroTS, positionsTetesDeSerie } from '../engine/tableau';
 import { estExempt, nomPaireId, paireParId, poids, resoudre, selection } from '../engine/tournoi';
 import type { FormatCode, Match, Paire, Ref, Resultat, Tableau, Tournoi } from '../engine/types';
@@ -184,7 +184,7 @@ function sectionInfos(doc: Doc) {
   const ordre = t.ordrePaires ?? selection(t).retenues.map((p) => p.id);
   const formats = (['poules', 'tableau', 'finale', 'classement'] as const)
     .filter((k) => k !== 'poules' || f.type !== 'TMC')
-    .map((k) => `${{ poules: f.type === 'QUALIF_TF' ? 'Qualifications' : 'Poules', tableau: 'Tableau', finale: 'Finale', classement: 'Classement' }[k]} : ${f.formats[k]} — ${DEF_FORMATS[f.formats[k]].libelle} (repos ${reposApres(f.formats[k])} min après)`);
+    .map((k) => `${{ poules: f.type === 'QUALIF_TF' ? 'Qualifications' : 'Poules', tableau: 'Tableau', finale: 'Finale', classement: 'Classement' }[k]} : ${f.formats[k]} — ${DEF_FORMATS[f.formats[k]].libelle} (repos ${reposTournoi(t.reglages, f.formats[k])} min après${reposTournoi(t.reglages, f.formats[k]) !== reposApres(f.formats[k]) ? `, officiel ${reposApres(f.formats[k])} min` : ''})`);
   const lignes: [string, string][] = [
     ['Dates et horaires', t.journees.map((j) => `${jourLong(j.date)} : ${j.debut} – ${j.fin}`).join('\n') || '—'],
     ['Pauses', t.pauses.map((p) => `${jourCourt(p.date)} ${p.debut} – ${p.fin}${p.libelle ? ` (${p.libelle})` : ''}`).join('\n') || 'Aucune'],
@@ -524,13 +524,29 @@ function sectionPlanning(doc: Doc) {
     y = doc.tableau(y, entete, planifies.filter((m) => m.debut!.startsWith(j)).map(ligne), opts);
     // grille horaire : une colonne par terrain
     const lignesJ = planifies.filter((m) => m.debut!.startsWith(j));
-    const heures = [...new Set(lignesJ.map((m) => heure(m.debut)))].sort();
+    // créneaux vides compris (ex. 19:00 entre 18:30 et 19:30) : on peut y noter un match déplacé
+    const heures = creneauxJour(t, j, lignesJ.map((m) => m.debut!)).map((d) => heure(d));
     const terrains = t.terrains.filter((c) => lignesJ.some((m) => m.terrainId === c.id));
-    if (terrains.length > 1 && terrains.length <= 8) {
+    const texteCellule = (m: Match) => `${libelleCourt(m) === m.libelle ? m.libelle : m.libelle.replace(' · ', ' ')}\n${equipeOuAttente(t, m, 'A')}\n${equipeOuAttente(t, m, 'B')}`;
+    if (terrainsAuFil(t) && lignesJ.some((m) => !m.terrainId)) {
+      // terrains attribués au lancement : une case par terrain disponible, terrain à noter à la main
+      const n = Math.max(1, t.terrains.length, ...heures.map((h) => lignesJ.filter((m) => heure(m.debut) === h).length));
+      if (n <= 8) {
+        y = doc.page();
+        y = doc.titre(`Grille horaire — ${jourLong(j)}`, y, 'Terrains attribués au lancement de chaque match : noter le terrain dans la case.');
+        const cellule = (h: string, i: number) => {
+          const m = lignesJ.filter((x) => heure(x.debut) === h)[i];
+          return m ? `${texteCellule(m)}\nTerrain : ${nomTerrain(t, m.terrainId) || '.........'}` : '';
+        };
+        doc.tableau(y, ['Heure', ...Array.from({ length: n }, (_, i) => `Match ${i + 1}`)], heures.map((h) => [h, ...Array.from({ length: n }, (_, i) => cellule(h, i))]), {
+          styles: { font: 'helvetica', fontSize: n > 5 ? 6 : 6.8, cellPadding: 1.2, lineColor: 150, lineWidth: 0.15, textColor: 0, valign: 'top', minCellHeight: 10 },
+          columnStyles: { 0: { cellWidth: 12, fontStyle: 'bold' } },
+        });
+      }
+    } else if (terrains.length > 1 && terrains.length <= 8) {
       y = doc.page();
       y = doc.titre(`Grille horaire — ${jourLong(j)}`, y);
-      const cellule = (h: string, c: string) => lignesJ.filter((m) => heure(m.debut) === h && m.terrainId === c)
-        .map((m) => `${libelleCourt(m) === m.libelle ? m.libelle : m.libelle.replace(' · ', ' ')}\n${equipeOuAttente(t, m, 'A')}\n${equipeOuAttente(t, m, 'B')}`).join('\n\n');
+      const cellule = (h: string, c: string) => lignesJ.filter((m) => heure(m.debut) === h && m.terrainId === c).map(texteCellule).join('\n\n');
       doc.tableau(y, ['Heure', ...terrains.map((c) => c.nom)], heures.map((h) => [h, ...terrains.map((c) => cellule(h, c.id))]), {
         styles: { font: 'helvetica', fontSize: terrains.length > 5 ? 6 : 6.8, cellPadding: 1.2, lineColor: 150, lineWidth: 0.15, textColor: 0, valign: 'top' },
         columnStyles: { 0: { cellWidth: 12, fontStyle: 'bold' } },
@@ -553,7 +569,7 @@ function sectionConvocations(doc: Doc, avance: number) {
     nomPaireId(t, c.paireId),
     c.heure ? `${jourCourt(c.heure)} ${heure(c.heure)}` : 'à venir',
     c.match ? `${heure(c.match.debut)} · ${libelleCourt(c.match)}` : '',
-    nomTerrain(t, c.match?.terrainId),
+    c.match ? nomTerrain(t, c.match.terrainId) || 'à définir' : '',
     c.adversaire ? (c.adversaire === 'BYE' ? 'exempt' : nomPaireId(t, c.adversaire)) : c.match ? `(${attente(t, resoudre(t, c.match.a) === c.paireId ? c.match.b : c.match.a)})` : '',
     LIGNE_VIDE, LIGNE_VIDE,
   ]), {

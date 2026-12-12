@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Probleme } from '../engine/planning';
+import { estLance, type Probleme } from '../engine/planning';
 import { ballesNeuves, regleBalles } from '../engine/balles';
 import { controleScore, DEF_FORMATS } from '../engine/regles';
 import { dependantsJoues, nomPaireId, resoudre, scoreForfait } from '../engine/tournoi';
@@ -29,6 +29,24 @@ export function PastilleBalles({ t, m }: { t: Tournoi; m: Match }) {
   const r = regleBalles(t);
   const titre = 'Balles neuves pour ce match' + (r.changement3eSetA1 && m.format === 'A1' ? ' + changement au 3e set' : '');
   return <span className="balles" title={titre}>🎾 neuves{r.changement3eSetA1 && m.format === 'A1' ? ' (+3e set)' : ''}</span>;
+}
+
+/**
+ * Choix du terrain d'un match quand les terrains s'attribuent au fil du tournoi : choisir un terrain
+ * lance le match. Les terrains où un match est déjà lancé sont signalés « occupé ».
+ */
+export function ChoixTerrain({ t, m, onChoix }: { t: Tournoi; m: Match; onChoix: (terrainId: string | undefined) => void }) {
+  const occupant = (id: string) => t.matchs.find((x) => x.id !== m.id && x.terrainId === id && estLance(t, x));
+  return (
+    <select className={`choix-terrain${m.terrainId ? '' : ' a-definir'}`} value={m.terrainId ?? ''} onClick={(e) => e.stopPropagation()}
+      onChange={(e) => onChoix(e.target.value || undefined)} title="Terrain attribué au lancement du match">
+      <option value="">Terrain à définir</option>
+      {t.terrains.map((c) => {
+        const o = occupant(c.id);
+        return <option key={c.id} value={c.id}>{c.nom}{o ? ` (occupé : ${o.libelle})` : ''}</option>;
+      })}
+    </select>
+  );
 }
 
 export const heure = (debut?: string) => (debut ? debut.slice(11, 16) : '');

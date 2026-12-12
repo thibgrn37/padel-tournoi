@@ -20,7 +20,7 @@ export function nouveauTournoi(): Tournoi {
     journees: [{ date: aujourdhui, debut: '09:00', fin: '22:00' }],
     pauses: [],
     terrains: [{ id: 't1', nom: 'Terrain 1' }, { id: 't2', nom: 'Terrain 2' }],
-    reglages: { rangNCMessieurs: 150000, rangNCDames: 20000, dureeFormat: { ...DUREES_PAR_DEFAUT }, nbMaxPaires: 0 },
+    reglages: { rangNCMessieurs: 150000, rangNCDames: 20000, dureeFormat: { ...DUREES_PAR_DEFAUT }, nbMaxPaires: 0, attributionTerrains: 'AU_FIL' },
     paires: [],
     formule: {
       type: 'POULES_TABLEAU', nbPoules: 4, methodePoules: 'SERPENTIN', qualifiesParPoule: 2,

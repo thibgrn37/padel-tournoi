@@ -48,6 +48,11 @@ export function reposApres(f: FormatCode): number {
   }
 }
 export const REPOS_APRES_3_E = 15;
+/** Repos appliqué dans ce tournoi : valeur saisie par le juge-arbitre, sinon temps officiel. */
+export function reposTournoi(r: { reposFormat?: Partial<Record<FormatCode, number>> }, f: FormatCode): number {
+  const v = r.reposFormat?.[f];
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : reposApres(f);
+}
 /** Repos minimum entre deux matchs joués sur deux journées différentes. */
 export const REPOS_ENTRE_JOURNEES = 12 * 60;
 

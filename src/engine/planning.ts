@@ -1,5 +1,5 @@
 // Programmation automatique des matchs sur les terrains et les créneaux disponibles.
-import { controleMatchsParJour, reposApres, REPOS_ENTRE_JOURNEES } from './regles';
+import { controleMatchsParJour, reposApres, reposTournoi, REPOS_ENTRE_JOURNEES } from './regles';
 import { estExempt, nomPaireId, predecesseurs, resoudre } from './tournoi';
 import type { Match, Tournoi } from './types';
 
@@ -26,6 +26,25 @@ export function duree(t: Tournoi, m: Match) {
   return t.reglages.dureeFormat[m.format];
 }
 
+/** Repos après un format dans ce tournoi (temps officiel, ou valeur modifiée par le juge-arbitre). */
+export const repos = (t: Tournoi, f: Match['format']) => reposTournoi(t.reglages, f);
+
+/** Les terrains s'attribuent-ils au lancement des matchs (et non au calcul du planning) ? */
+export const terrainsAuFil = (t: Tournoi) => t.reglages.attributionTerrains === 'AU_FIL';
+
+/**
+ * Change le mode d'attribution des terrains. Passer « au fil du tournoi » retire le terrain des matchs
+ * non joués (aucun n'est encore lancé) ; l'horaire reste.
+ */
+export function changerAttributionTerrains(t: Tournoi, mode: 'AU_FIL' | 'PLANNING'): Tournoi {
+  const reglages = { ...t.reglages, attributionTerrains: mode };
+  if (mode === 'PLANNING') return { ...t, reglages };
+  return { ...t, reglages, matchs: t.matchs.map((m) => (m.resultat || !m.terrainId ? m : { ...m, terrainId: undefined })) };
+}
+
+/** En attribution au fil de l'eau : un match non joué qui a un terrain est lancé (en cours). */
+export const estLance = (t: Tournoi, m: Match) => terrainsAuFil(t) && !m.resultat && !!m.terrainId && !!m.debut;
+
 /**
  * Planifie tous les matchs sans résultat et non verrouillés. Les matchs joués ou verrouillés
  * restent à leur place. Respecte : créneaux des journées, pauses, temps de repos après chaque
@@ -37,23 +56,29 @@ export function planifier(t: Tournoi): ResultatPlanning {
     .filter((f) => f.fin > f.debut)
     .sort((a, b) => a.debut - b.debut);
   const pauses: Intervalle[] = t.pauses.map((p) => ({ debut: versMinutes(p.date, p.debut), fin: versMinutes(p.date, p.fin) }));
+  const auFil = terrainsAuFil(t);
   const occupation = new Map<string, Intervalle[]>(t.terrains.map((c) => [c.id, []]));
+  const libre = (id: string, d: number, f: number) => occupation.get(id)!.every((o) => f <= o.debut || d >= o.fin);
 
   const fixes = new Map<string, Match>();
   const aPlanifier: Match[] = [];
-  for (const m of t.matchs) {
-    if (estExempt(t, m) || m.resultat?.auto) continue;
-    if ((m.resultat || m.verrouille) && m.debut && m.terrainId && occupation.has(m.terrainId)) {
-      fixes.set(m.id, m);
-      const d = debutEnMinutes(m.debut);
-      occupation.get(m.terrainId)!.push({ debut: d, fin: d + duree(t, m) });
-    } else aPlanifier.push(m);
-  }
   const places = new Map<string, { debut: number; fin: number; terrainId: string }>();
-  for (const m of fixes.values()) {
+  // matchs qui ne bougent pas : joués, verrouillés, ou déjà lancés sur un terrain
+  const estFixe = (m: Match) => !!m.debut && (!!m.resultat || !!m.verrouille || (auFil && !!m.terrainId));
+  const fixesOrdonnes = t.matchs.filter((m) => !estExempt(t, m) && !m.resultat?.auto && estFixe(m))
+    // ceux qui ont déjà un terrain d'abord, pour que les autres prennent un terrain resté libre
+    .sort((a, b) => Number(!!b.terrainId && occupation.has(b.terrainId)) - Number(!!a.terrainId && occupation.has(a.terrainId)));
+  for (const m of fixesOrdonnes) {
+    if (!t.terrains.length) break;
     const d = debutEnMinutes(m.debut!);
-    places.set(m.id, { debut: d, fin: d + duree(t, m), terrainId: m.terrainId! });
+    const f = d + duree(t, m);
+    // sans terrain attribué, le match occupe quand même un terrain (le premier libre à cet horaire)
+    const tid = m.terrainId && occupation.has(m.terrainId) ? m.terrainId : (t.terrains.find((c) => libre(c.id, d, f)) ?? t.terrains[0]).id;
+    fixes.set(m.id, m);
+    occupation.get(tid)!.push({ debut: d, fin: f });
+    places.set(m.id, { debut: d, fin: f, terrainId: tid });
   }
+  for (const m of t.matchs) if (!estExempt(t, m) && !m.resultat?.auto && !fixes.has(m.id)) aPlanifier.push(m);
   const preds = new Map(aPlanifier.map((m) => [m.id, predecesseurs(t, m)]));
   const paires = (m: Match) => [resoudre(t, m.a), resoudre(t, m.b)].filter((x): x is string => !!x && x !== 'BYE');
   const matchsDePaire = new Map<string, Match[]>();
@@ -61,7 +86,7 @@ export function planifier(t: Tournoi): ResultatPlanning {
 
   // Contrainte « après un match » : repos selon le format + 12 h si changement de journée
   const apres = (s: number, finPrec: number, formatPrec: Match['format']) => {
-    let x = Math.max(s, finPrec + reposApres(formatPrec));
+    let x = Math.max(s, finPrec + repos(t, formatPrec));
     if (jour(x) !== jour(finPrec) && x < finPrec + REPOS_ENTRE_JOURNEES) x = finPrec + REPOS_ENTRE_JOURNEES;
     return x;
   };
@@ -88,7 +113,7 @@ export function planifier(t: Tournoi): ResultatPlanning {
       for (const x of autres) {
         const pl = places.get(x.id);
         if (!pl) continue;
-        const avantX = s + d + reposApres(m.format) <= pl.debut && (jour(s) === jour(pl.debut) || s + d + REPOS_ENTRE_JOURNEES <= pl.debut);
+        const avantX = s + d + repos(t, m.format) <= pl.debut && (jour(s) === jour(pl.debut) || s + d + REPOS_ENTRE_JOURNEES <= pl.debut);
         if (!avantX) s = apres(s, pl.fin, x.format);
       }
       if (s === avant) return s;
@@ -128,7 +153,7 @@ export function planifier(t: Tournoi): ResultatPlanning {
     if (fixes.has(m.id)) return m;
     const pl = places.get(m.id);
     if (!pl) return { ...m, debut: undefined, terrainId: undefined };
-    return { ...m, debut: versTexte(pl.debut), terrainId: pl.terrainId };
+    return { ...m, debut: versTexte(pl.debut), terrainId: auFil ? undefined : pl.terrainId };
   });
   return { tournoi: { ...t, matchs }, nonPlanifies: [...bloques, ...[...restants].map((id) => parId.get(id)!)] };
 }
@@ -168,7 +193,17 @@ export function controlesPlanning(t: Tournoi): Probleme[] {
   const ms = t.matchs.filter((m) => m.debut && !estExempt(t, m));
   // chevauchement sur un terrain
   const parTerrain = new Map<string, Match[]>();
-  ms.forEach((m) => parTerrain.set(m.terrainId!, [...(parTerrain.get(m.terrainId!) ?? []), m]));
+  ms.filter((m) => m.terrainId).forEach((m) => parTerrain.set(m.terrainId!, [...(parTerrain.get(m.terrainId!) ?? []), m]));
+  // plus de matchs en même temps que de terrains (terrains attribués ou non)
+  const signales = new Set<string>();
+  for (const m of ms) {
+    const s = debutEnMinutes(m.debut!);
+    const enCours = ms.filter((x) => { const d = debutEnMinutes(x.debut!); return d <= s && s < d + duree(t, x); });
+    if (enCours.length > t.terrains.length && !signales.has(m.debut!)) {
+      signales.add(m.debut!);
+      pb.push({ niveau: 'erreur', message: `${m.debut!.slice(11, 16)} le ${m.debut!.slice(8, 10)}/${m.debut!.slice(5, 7)} : ${enCours.length} matchs en même temps pour ${t.terrains.length} terrain(s)` });
+    }
+  }
   for (const [tid, l] of parTerrain) {
     l.sort((a, b) => debutEnMinutes(a.debut!) - debutEnMinutes(b.debut!));
     for (let i = 1; i < l.length; i++) {
@@ -192,9 +227,13 @@ export function controlesPlanning(t: Tournoi): Probleme[] {
     for (let i = 1; i < l.length; i++) {
       const finPrec = debutEnMinutes(l[i - 1].debut!) + duree(t, l[i - 1]);
       const s = debutEnMinutes(l[i].debut!);
-      const mini = jour(s) === jour(finPrec) ? reposApres(l[i - 1].format) : REPOS_ENTRE_JOURNEES;
+      const memeJour = jour(s) === jour(finPrec);
+      const mini = memeJour ? repos(t, l[i - 1].format) : REPOS_ENTRE_JOURNEES;
+      const officiel = memeJour ? reposApres(l[i - 1].format) : REPOS_ENTRE_JOURNEES;
       if (s - finPrec < mini)
         pb.push({ niveau: 'alerte', message: `${nom} : repos insuffisant avant « ${l[i].libelle} » (${Math.max(0, s - finPrec)} min au lieu de ${mini} min ; possible avec l'accord écrit des 4 joueurs et du juge-arbitre)` });
+      else if (s - finPrec < officiel)
+        pb.push({ niveau: 'alerte', message: `${nom} : ${s - finPrec} min de repos avant « ${l[i].libelle} », moins que le temps officiel de ${officiel} min (temps de repos modifié)` });
     }
     const parJour = new Map<number, Match[]>();
     l.forEach((m) => { const j = jour(debutEnMinutes(m.debut!)); parJour.set(j, [...(parJour.get(j) ?? []), m]); });
@@ -242,4 +281,33 @@ export function convocations(t: Tournoi, avanceMinutes: number): Convocation[] {
     }
     return { paireId: id };
   });
+}
+
+/**
+ * Créneaux à afficher pour une journée : les horaires des matchs, plus les créneaux vides de la même
+ * cadence (ex. 18:00, 18:30, [19:00], 19:30) et un créneau libre après le dernier match, pour pouvoir
+ * y déplacer des matchs. La cadence est l'écart le plus fréquent entre deux horaires consécutifs.
+ * Les créneaux qui tombent pendant une pause ou hors des horaires de la journée ne sont pas ajoutés.
+ */
+export function creneauxJour(t: Tournoi, date: string, debuts: string[]): string[] {
+  const mins = [...new Set(debuts.filter((d) => d.startsWith(date)).map(debutEnMinutes))].sort((a, b) => a - b);
+  if (!mins.length) return [];
+  const ecarts = new Map<number, number>();
+  for (let i = 1; i < mins.length; i++) ecarts.set(mins[i] - mins[i - 1], (ecarts.get(mins[i] - mins[i - 1]) ?? 0) + 1);
+  // écart le plus fréquent ; à égalité, le plus petit
+  const pas = [...ecarts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
+  const res = new Set(mins);
+  if (pas && pas >= 5) {
+    const jn = t.journees.find((j) => j.date === date);
+    const finJour = jn ? Math.min(versMinutes(date, jn.fin), versMinutes(date, '00:00') + 1440) : Infinity;
+    const pauses = t.pauses.filter((p) => p.date === date).map((p) => ({ debut: versMinutes(date, p.debut), fin: versMinutes(date, p.fin) }));
+    const ajoutable = (x: number) => x < finJour && !pauses.some((p) => x >= p.debut && x < p.fin);
+    const der = mins[mins.length - 1];
+    for (let i = 1; i < mins.length; i++) {
+      // on comble les trous de la cadence entre deux horaires (au plus 12 créneaux par trou)
+      for (let x = mins[i - 1] + pas, n = 0; x < mins[i] && n < 12; x += pas, n++) if (mins[i] - x >= Math.max(5, pas / 2) && ajoutable(x)) res.add(x);
+    }
+    if (ajoutable(der + pas)) res.add(der + pas);
+  }
+  return [...res].sort((a, b) => a - b).map(versTexte);
 }

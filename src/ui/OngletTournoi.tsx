@@ -1,4 +1,4 @@
-import { CATEGORIES, DEF_FORMATS, FORMATS, formatsParDefaut, nbMinTerrains, dureeMaxJours, reposApres } from '../engine/regles';
+import { CATEGORIES, DEF_FORMATS, FORMATS, formatsParDefaut, nbMinTerrains, dureeMaxJours, reposApres, reposTournoi } from '../engine/regles';
 import type { Categorie, Discipline, Public, Tournoi } from '../engine/types';
 
 type Maj = (f: (t: Tournoi) => Tournoi) => void;
@@ -103,9 +103,9 @@ export function OngletTournoi({ t, maj }: { t: Tournoi; maj: Maj }) {
 
       <section className="carte">
         <h2>Durée estimée des matchs</h2>
-        <p className="aide">Sert au calcul du planning. Le repos minimum après chaque format est imposé par le règlement.</p>
+        <p className="aide">Sert au calcul du planning. Le temps de repos après chaque format est celui du règlement ; tu peux le modifier (le temps officiel reste indiqué à côté). Un repos plus court que le temps officiel demande l'accord écrit des 4 joueurs et du juge-arbitre.</p>
         <table className="tableau-simple">
-          <thead><tr><th>Format</th><th>Description</th><th>Durée (min)</th><th>Repos après</th></tr></thead>
+          <thead><tr><th>Format</th><th>Description</th><th>Durée (min)</th><th>Repos après (min)</th></tr></thead>
           <tbody>
             {FORMATS.map((f) => (
               <tr key={f}>
@@ -113,7 +113,21 @@ export function OngletTournoi({ t, maj }: { t: Tournoi; maj: Maj }) {
                 <td className="muted">{DEF_FORMATS[f].libelle}</td>
                 <td><input type="number" min={5} className="court" value={t.reglages.dureeFormat[f]}
                   onChange={(e) => set('reglages', { ...t.reglages, dureeFormat: { ...t.reglages.dureeFormat, [f]: +e.target.value } })} /></td>
-                <td className="muted">{f === 'E' ? '15 min après 3 parties' : `${reposApres(f)} min`}</td>
+                <td>
+                  <input type="number" min={0} step={5} className="court" value={reposTournoi(t.reglages, f)}
+                    onChange={(e) => {
+                      const v = e.target.value === '' ? reposApres(f) : Math.max(0, +e.target.value);
+                      const reposFormat = { ...t.reglages.reposFormat };
+                      if (v === reposApres(f)) delete reposFormat[f]; else reposFormat[f] = v;
+                      set('reglages', { ...t.reglages, reposFormat });
+                    }} />
+                  {' '}<span className={reposTournoi(t.reglages, f) < reposApres(f) ? 'alerte-texte' : 'muted'}>
+                    officiel : {f === 'E' ? '15 min après 3 parties' : `${reposApres(f)} min`}
+                  </span>
+                  {t.reglages.reposFormat?.[f] !== undefined && (
+                    <> <button className="lien" onClick={() => { const r = { ...t.reglages.reposFormat }; delete r[f]; set('reglages', { ...t.reglages, reposFormat: r }); }}>rétablir</button></>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

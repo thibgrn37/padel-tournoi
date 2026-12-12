@@ -8,7 +8,7 @@ import { creerRng, Journal } from './tirage';
 import {
   classementFinal, genererFormule, matchsMinimumGarantis, nouveauTournoi, propagerSorties, resoudre, saisirResultat, tableauxATirer, tirerTableauxApresPoules,
 } from './tournoi';
-import { controlesPlanning, convocations, debutEnMinutes, decalerMatchs, planifier, vagues } from './planning';
+import { changerAttributionTerrains, controlesPlanning, convocations, creneauxJour, debutEnMinutes, decalerMatchs, duree, planifier, vagues } from './planning';
 import { besoinBalles } from './balles';
 import { candidatsLuckyLoser, pairesDuTableauFinal, remplacerParLuckyLoser } from './luckyLoser';
 import { controlesFormule as ctrlF } from './controles';
@@ -385,6 +385,59 @@ describe('tournoi complet', () => {
         .map((m) => debutEnMinutes(m.debut!)).sort((a, b) => a - b);
       for (let i = 1; i < ms.length; i++) expect(ms[i] - ms[i - 1]).toBeGreaterThanOrEqual(t.reglages.dureeFormat.C2 + 30);
     }
+  });
+  it('terrains au fil du tournoi : pas de terrain imposé, jamais plus de matchs que de terrains', () => {
+    const base = genererFormule(tournoiTest(12, 'POULES_TABLEAU', 3), 9);
+    expect(base.reglages.attributionTerrains).toBe('AU_FIL');
+    const { tournoi: t, nonPlanifies } = planifier(base);
+    expect(nonPlanifies).toEqual([]);
+    const ms = t.matchs.filter((m) => m.debut);
+    expect(ms.length).toBeGreaterThan(0);
+    expect(ms.every((m) => !m.terrainId)).toBe(true);
+    for (const m of ms) {
+      const s = debutEnMinutes(m.debut!);
+      const enCours = ms.filter((x) => debutEnMinutes(x.debut!) <= s && s < debutEnMinutes(x.debut!) + duree(t, x));
+      expect(enCours.length).toBeLessThanOrEqual(t.terrains.length);
+    }
+    expect(controlesPlanning(t).filter((p) => p.niveau === 'erreur')).toEqual([]);
+    // un match lancé sur un terrain ne bouge plus au recalcul
+    const lance = ms[3];
+    const t2 = { ...t, matchs: t.matchs.map((m) => (m.id === lance.id ? { ...m, terrainId: t.terrains[1].id } : m)) };
+    const r = planifier(t2).tournoi.matchs.find((m) => m.id === lance.id)!;
+    expect(r.debut).toBe(lance.debut);
+    expect(r.terrainId).toBe(t.terrains[1].id);
+    // trop de matchs sur un créneau : erreur
+    const debut = ms[0].debut!;
+    const surcharge = { ...t, matchs: t.matchs.map((m, i) => (i < 3 && m.debut ? { ...m, debut } : m)) };
+    expect(controlesPlanning(surcharge).some((p) => p.niveau === 'erreur' && p.message.includes('en même temps'))).toBe(true);
+  });
+  it('mode « terrains dans le planning » : chaque match reçoit un terrain ; repasser au fil les retire', () => {
+    const base = changerAttributionTerrains(genererFormule(tournoiTest(12, 'POULES_TABLEAU', 3), 9), 'PLANNING');
+    const t = planifier(base).tournoi;
+    expect(t.matchs.filter((m) => m.debut).every((m) => m.terrainId)).toBe(true);
+    const t2 = changerAttributionTerrains(t, 'AU_FIL');
+    expect(t2.matchs.filter((m) => !m.resultat).every((m) => !m.terrainId && (m.debut === t.matchs.find((x) => x.id === m.id)!.debut))).toBe(true);
+  });
+  it('créneaux vides affichés quand une pause de repos saute un créneau', () => {
+    const t = tournoiTest(8, 'TMC');
+    const j = t.journees[0].date;
+    const c = creneauxJour(t, j, [`${j}T18:00`, `${j}T18:30`, `${j}T18:30`, `${j}T19:30`, `${j}T20:00`]).map((x) => x.slice(11));
+    expect(c).toEqual(['18:00', '18:30', '19:00', '19:30', '20:00', '20:30']);
+    // pas de créneau ajouté pendant une pause
+    const avecPause = { ...t, pauses: [{ date: j, debut: '19:00', fin: '19:30' }] };
+    expect(creneauxJour(avecPause, j, [`${j}T18:00`, `${j}T18:30`, `${j}T19:30`, `${j}T20:00`]).map((x) => x.slice(11))).not.toContain('19:00');
+  });
+  it('temps de repos modifié par le juge-arbitre', () => {
+    const base = genererFormule(tournoiTest(12, 'POULES_TABLEAU', 3), 9);
+    const t = planifier({ ...base, reglages: { ...base.reglages, reposFormat: { C2: 60 } } }).tournoi;
+    for (const id of t.poules[0].paires) {
+      const ms = t.matchs.filter((m) => m.phase === 'POULE' && [m.a, m.b].some((r) => r.k === 'paire' && r.id === id))
+        .map((m) => debutEnMinutes(m.debut!)).sort((a, b) => a - b);
+      for (let i = 1; i < ms.length; i++) expect(ms[i] - ms[i - 1]).toBeGreaterThanOrEqual(t.reglages.dureeFormat.C2 + 60);
+    }
+    // repos réduit sous le temps officiel : alerte de rappel
+    const court = planifier({ ...base, reglages: { ...base.reglages, reposFormat: { C2: 0 } } }).tournoi;
+    expect(controlesPlanning(court).some((p) => p.message.includes('temps officiel'))).toBe(true);
   });
   it('contrôles des inscrits : cut P100', () => {
     const t = tournoiTest(8, 'TMC');

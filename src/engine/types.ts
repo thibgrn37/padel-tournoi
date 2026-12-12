@@ -77,6 +77,13 @@ export interface Reglages {
   dureeFormat: Record<FormatCode, number>;
   /** Nombre maximum de paires (P25 à P250, fixé par le comité). 0 = illimité. */
   nbMaxPaires: number;
+  /** Temps de repos après chaque format, modifié par le juge-arbitre (minutes). Absent = temps officiel. */
+  reposFormat?: Partial<Record<FormatCode, number>>;
+  /**
+   * AU_FIL (nouveaux tournois) : le planning fixe l'horaire et le nombre de matchs par créneau, le terrain
+   * s'attribue au lancement du match. PLANNING (absent, tournois créés avant) : le calcul du planning attribue aussi un terrain à chaque match.
+   */
+  attributionTerrains?: 'AU_FIL' | 'PLANNING';
 }
 
 export type Issue = 'NORMAL' | 'WO' | 'ABANDON' | 'DISQUALIFICATION';
