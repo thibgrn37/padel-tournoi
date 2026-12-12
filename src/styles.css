@@ -136,38 +136,56 @@ details ul { font-size: 13px; }
 .arbres-grille { display: flex; flex-wrap: wrap; gap: 24px 40px; align-items: flex-start; }
 .arbres-grille h4 { margin: 0 0 6px; }
 
-/* ---- Diffusion ---- */
-.diffusion { background: var(--d-fond); color: var(--d-texte); display: flex; flex-direction: column; overflow: hidden; font-size: 18px; }
+/* ---- Diffusion (charte BØ : Neue Haas Grotesk Display + Instrument Serif) ---- */
+/* Neue Haas Grotesk Display Pro n'est pas embarquée (licence) : elle est prise sur le Mac si elle y est installée,
+   sinon Helvetica Neue, très proche. Instrument Serif (licence libre OFL) est embarquée dans l'app. */
+@font-face { font-family: 'BO Grotesk'; font-weight: 400; src: local('NHaasGroteskDSPro-55Rg'), local('Neue Haas Grotesk Display Pro 55 Roman'), local('NeueHaasDisplay-Roman'), local('Neue Haas Grotesk Display 55 Roman'); }
+@font-face { font-family: 'BO Grotesk'; font-weight: 500; src: local('NHaasGroteskDSPro-65Md'), local('Neue Haas Grotesk Display Pro 65 Medium'), local('NeueHaasDisplay-Mediu'), local('Neue Haas Grotesk Display 65 Medium'); }
+@font-face { font-family: 'BO Grotesk'; font-weight: 700; src: local('NHaasGroteskDSPro-75Bd'), local('Neue Haas Grotesk Display Pro 75 Bold'), local('NeueHaasDisplay-Bold'), local('Neue Haas Grotesk Display 75 Bold'); }
+@font-face { font-family: 'BO Grotesk'; font-weight: 900; src: local('NHaasGroteskDSPro-95Blk'), local('Neue Haas Grotesk Display Pro 95 Black'), local('NeueHaasDisplay-Black'), local('Neue Haas Grotesk Display 95 Black'); }
+.diffusion { --d-grotesk: 'BO Grotesk', 'Neue Haas Grotesk Display Pro', 'Helvetica Neue', Helvetica, Arial, sans-serif; --d-serif: 'Instrument Serif', Georgia, serif;
+  background: var(--d-fond); color: var(--d-texte); display: flex; flex-direction: column; overflow: hidden; font-size: 18px; font-family: var(--d-grotesk); position: relative; isolation: isolate; }
+.diffusion > * { position: relative; z-index: 1; }
+.diffusion > .d-courbes { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.d-barres { position: absolute !important; right: 0; bottom: 0; width: 8em; height: 8em; overflow: hidden; pointer-events: none; z-index: 0 !important; }
+.d-barres span { position: absolute; width: 14em; height: .55em; background: var(--d-texte); transform: rotate(-45deg); transform-origin: center; right: -5.6em; }
+.d-barres span:first-child { bottom: 1.9em; }
+.d-barres span:last-child { bottom: 3.3em; right: -5em; }
+.d-decor .d-cadre { inset: 1.2em 4.4em 3.6em 4.4em; }
+.d-ecran.d-decor .d-cadre { inset: 1.2em 5.4em 4.6em 5.4em; }
 .d-ecran { position: fixed; inset: 0; z-index: 50; }
 .d-apercu { aspect-ratio: 16 / 9; width: 100%; border-radius: 10px; font-size: 11px; }
 .d-entete { display: flex; align-items: center; gap: 1.2em; padding: 1em 1.6em; border-bottom: 3px solid var(--d-accent); }
 .d-logo { height: 3.2em; max-width: 10em; object-fit: contain; }
-.d-titre { font-size: 1.9em; font-weight: 800; color: var(--d-accent); line-height: 1.1; }
-.d-sous-titre { opacity: .8; }
+.d-titre { font-size: 1.9em; font-weight: 900; color: var(--d-accent); line-height: 1.05; text-transform: uppercase; letter-spacing: -0.015em; }
+.d-sous-titre { font-family: var(--d-serif); font-style: italic; font-size: 1.25em; opacity: .9; }
 .d-titres { flex: 1; }
-.d-page-titre { font-size: 1.5em; font-weight: 700; }
+.d-page-titre { font-family: var(--d-serif); font-style: italic; font-size: 2em; font-weight: 400; color: var(--d-accent); }
 .d-corps { flex: 1; position: relative; min-height: 0; }
 .d-cadre { position: absolute; inset: 1.2em 1.6em; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .d-contenu { transform-origin: center center; flex: none; }
 .d-vide { display: flex; height: 100%; align-items: center; justify-content: center; opacity: .6; }
 .d-points { display: flex; gap: .5em; justify-content: center; padding: .6em; }
-.d-points span { width: .6em; height: .6em; border-radius: 50%; background: var(--d-traits); }
-.d-points span.actif { background: var(--d-accent); }
+.d-points span { width: .6em; height: .6em; border-radius: 50%; background: var(--d-traits); opacity: .35; }
+.d-points span.actif { background: var(--d-accent); opacity: 1; }
 .diffusion .arbre-v { --a-carte: var(--d-carte); --a-texte: var(--d-texte); --a-gagnant: var(--d-gagnant); --a-traits: var(--d-traits); --a-muted: var(--d-texte); overflow: visible; }
 .diffusion .a-attente, .diffusion .a-info { opacity: .7; }
-.diffusion h3 { color: var(--d-accent); margin: 0 0 .4em; }
+.diffusion h3 { color: var(--d-accent); margin: 0 0 .4em; font-family: var(--d-serif); font-style: italic; font-weight: 400; font-size: 1.5em; }
+.diffusion .a-tours { color: var(--d-accent); font-weight: 500; letter-spacing: .12em; opacity: 1; }
+.diffusion .a-ts { background: var(--d-accent); color: var(--d-fond); }
+.diffusion .a-boite { border-width: 1px; }
 .d-arbres-multi { display: grid; grid-template-columns: repeat(2, auto); gap: 2em 3em; }
 .d-poules { display: grid; grid-template-columns: repeat(3, auto); gap: 1.4em; }
 .d-poule { background: var(--d-carte); border: 1px solid var(--d-traits); border-radius: 10px; padding: .8em 1em; }
 .d-poule table, .d-programme, .d-classement table { border-collapse: collapse; }
 .d-poule td, .d-poule th { padding: .25em .6em; text-align: left; white-space: nowrap; }
 .d-poule th { font-size: .75em; opacity: .7; }
-.d-rang { color: var(--d-accent); font-weight: 800; }
+.d-rang { color: var(--d-accent); font-weight: 900; }
 .d-programme td { padding: .45em 1em; border-bottom: 1px solid var(--d-traits); white-space: nowrap; }
-.d-heure { font-size: 1.3em; font-weight: 800; color: var(--d-accent); }
-.d-terrain { font-weight: 700; }
+.d-heure { font-size: 1.3em; font-weight: 900; color: var(--d-accent); }
+.d-terrain { font-weight: 500; text-transform: uppercase; letter-spacing: .08em; }
 .d-petit { font-size: .7em; opacity: .7; }
-.d-contre { opacity: .6; font-size: .8em; margin: 0 .3em; }
+.d-contre { opacity: .75; font-family: var(--d-serif); font-style: italic; margin: 0 .35em; }
 .d-classement { display: flex; gap: 3em; }
 .d-classement td { padding: .3em .8em; font-size: 1.1em; border-bottom: 1px solid var(--d-traits); white-space: nowrap; }
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Affichage, CouleursAffichage, Tournoi } from '../engine/types';
-import { affichageDe, AFFICHAGE_DEFAUT, construirePages, Diffusion } from './Diffusion';
+import { affichageDe, CHARTE, construirePages, Diffusion } from './Diffusion';
 import { avertir, choisirFichier } from './stockage';
 
 type Maj = (f: (t: Tournoi) => Tournoi) => void;
@@ -42,7 +42,10 @@ const COULEURS: [keyof CouleursAffichage, string][] = [
 ];
 
 const THEMES: [string, CouleursAffichage][] = [
-  ['Nuit', AFFICHAGE_DEFAUT.couleurs],
+  ['BØ vert', CHARTE.vert],
+  ['BØ beige', CHARTE.beige],
+  ['BØ bordeaux', CHARTE.bordeaux],
+  ['Nuit', { fond: '#0d1b2a', texte: '#f1f5f9', accent: '#ffd23f', carte: '#1b2d45', gagnant: '#5ee0a0', traits: '#3d5a80' }],
   ['Clair', { fond: '#f5f7fa', texte: '#1c2430', accent: '#1f6feb', carte: '#ffffff', gagnant: '#1a7f37', traits: '#c9d1db' }],
   ['Terre battue', { fond: '#2b1810', texte: '#fdf2e9', accent: '#f39c4a', carte: '#4a2a1a', gagnant: '#ffd166', traits: '#8c5a3c' }],
   ['Gazon', { fond: '#0f2e1d', texte: '#eefbf1', accent: '#c6f432', carte: '#1d4a30', gagnant: '#ffffff', traits: '#3e7a55' }],
@@ -75,6 +78,7 @@ export function OngletVisualisation({ t, maj }: { t: Tournoi; maj: Maj }) {
         <div className="ligne">
           {THEMES.map(([nom, c]) => <button key={nom} className="secondaire" onClick={() => set({ couleurs: c })}>{nom}</button>)}
         </div>
+        <label className="case"><input type="checkbox" checked={!!a.decor} onChange={(e) => set({ decor: e.target.checked })} /> Décor de la charte (courbes en fond, barres dans un coin)</label>
         <div className="couleurs">
           {COULEURS.map(([k, lib]) => (
             <label key={k} className="case">
